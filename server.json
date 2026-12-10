@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.getmcpads/tiktok-ads",
   "title": "TikTok Ads",
-  "description": "TikTok Ads MCP server: 35 read tools, 30 opt-in preview-first writes.",
-  "version": "2.1.2",
+  "description": "TikTok Ads MCP server: 39 read tools, 43 opt-in preview-first writes.",
+  "version": "2.2.0",
   "websiteUrl": "https://www.getmcpads.com/tools/tiktok-ads",
   "repository": {
     "url": "https://github.com/get-mcp-ads/tiktok-ads-mcp-server",
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@getmcpads/tiktok-ads-mcp-server",
-      "version": "2.1.2",
+      "version": "2.2.0",
       "transport": {
         "type": "stdio"
       },
@@ -63,7 +63,7 @@
         },
         {
           "name": "TIKTOK_ENABLE_WRITES",
-          "description": "true exposes 30 write tools. Defaults to false. Calls preview unless confirm is true.",
+          "description": "true exposes 43 write tools. Defaults to false. Calls preview unless confirm is true.",
           "isRequired": false,
           "isSecret": false
         },

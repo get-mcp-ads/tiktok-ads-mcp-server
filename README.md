@@ -22,22 +22,35 @@ Explore campaign performance, inspect native assets and prepare changes from you
 
 The film shows hosted getmcpads with sample data. Its MCP Apps, from creative galleries and alerts to Google Sheets exports and bulk launches, belong to the hosted product. This repository provides the standalone native API tools.
 
-**35 read tools** · **30 write tools**, disabled by default.
+**39 read tools** · **43 write tools**, disabled by default.
 
 Run locally with your own platform credentials and a client that supports stdio MCP, such as Claude Desktop, Claude Code or Cursor. Your requests go directly to the platform. For managed connections, including supported ChatGPT setups, use the hosted option.
 
 ## What's new
 
 <!-- release-history:start -->
-**[v2.1.2: Maintainer metadata update](https://github.com/get-mcp-ads/tiktok-ads-mcp-server/releases/tag/v2.1.2) · November 8, 2026**
+**[v2.2.0: Smart+ migration, audiences, pixels and faster reports](https://github.com/get-mcp-ads/tiktok-ads-mcp-server/releases/tag/v2.2.0) · December 10, 2026**
 
-- List the getmcpads team as maintainer in `package.json`, the README and `SOURCE_SYNC.md`.
-- No change to tools, parameters, descriptions or runtime behaviour.
+- Refuse, from 2027-01-01, classic creation of WEB_CONVERSIONS, PRODUCT_SALES, APP_PROMOTION and LEAD_GENERATION campaigns outside Search, and of ad groups and ads under them, before any request. TikTok ends that flow on that date; the message points to the upgraded Smart+ tools. Nothing is refused before then.
+- Add `tiktok_search_locations`, which finds location, postal and zip code targeting tags by name or code. `tiktok_get_targeting_catalog` now returns countries for `locations` unless `parameters.level_range` is set.
+- Add `tiktok_get_ad_preview`, a 30-day shareable TikTok feed preview link for an existing regular or upgraded Smart+ ad. The ad is not changed.
+- Add `tiktok_list_identities` and `tiktok_get_smart_creative_materials` (read-only).
+- Add write tools, preview first like every other write: `tiktok_create_pixel`, `tiktok_update_pixel_settings`, `tiktok_create_pixel_event`, `tiktok_upload_music`, `tiktok_create_smart_creative_ads`, `tiktok_update_smart_creative_material_status`, `tiktok_upload_audience_file`, `tiktok_create_audience_from_file`, `tiktok_create_rule_audience`, `tiktok_create_lookalike_audience`, `tiktok_delete_campaign`, `tiktok_delete_adgroup` and `tiktok_delete_ad`.
+- Customer files take plain emails and phones and hash them with SHA-256 before the upload; raw values are never sent, returned or logged.
+- Accept `search_result_enabled` on Smart+ ad groups and `identity_authorized_bc_id` on ad creatives. Send `targeting_optimization_mode: MANUAL` on a Smart+ ad group whose targeting uses criteria that AUTOMATIC ignores, when no mode is given.
+- Refuse before any request: more than 20 creatives in one `tiktok_create_ads` call, more than 50 creatives or 5 ad texts in one Smart+ ad, a classic ad without identity, and `creative_material_mode: DYNAMIC`, which TikTok no longer supports.
+- Fill the defaults TikTok requires on classic creation: `budget_mode` on campaigns, `promotion_type: WEBSITE` and lowest-cost bidding on website ad groups without them. A classic video ad without a cover gets its video's own cover, and a pixel given by its code is read as its `pixel_id`.
+- Read back every ID a write returns, 100 per request, and leave the write unconfirmed when one is missing, when TikTok returns fewer ads than creatives, or when a boolean setting did not change.
+- Report a write TikTok refuses with a 4xxxx code as `applied: false, outcome: "rejected"`. Report the rate limit (40100) and a busy entity (51021) as `outcome: "rate_limited"` with `retryAt` and `retrySafe: true`. Server errors stay uncertain.
+- Give uploads 90 seconds instead of 30, and read a new custom identity again briefly before leaving it unconfirmed.
+- Read report pages and the three delivery status lists concurrently, at most four report requests at once, keeping page order and the first error in order. The rate limiter now spaces concurrent callers correctly.
+- Read pixel events from the pixel list rows TikTok returns, with at most 20 pixels per page. `tiktok_get_campaigns` filters by `secondary_status`, and `tiktok_get_ads` accepts `adIds`.
 
 **Earlier releases**
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| 2.1.2 | November 8, 2026 | Maintainer metadata update |
 | 2.1.1 | October 26, 2026 | Zod 4 security update |
 | 2.1.0 | October 23, 2026 | Advertiser scoping and account rename |
 | 2.0.1 | September 23, 2026 | Public repository restored |
@@ -58,6 +71,9 @@ Requires **Node.js 22.23.4, 24.22.1, 26.12.1 or a newer release**. These carry t
 
 **No breaking change.** A 2.0 configuration keeps working. What to know:
 
+- From 2027-01-01, `tiktok_create_campaign`, `tiktok_create_campaign_advanced`, and classic ad group and ad creation refuse WEB_CONVERSIONS, PRODUCT_SALES, APP_PROMOTION and LEAD_GENERATION outside Search before any request, because TikTok ends the classic flow for them. Use the Smart+ tools instead. Nothing changes before that date.
+- A write that TikTok refuses with a 4xxxx code after the request was sent now reports `applied: false` and `outcome: "rejected"`, instead of `outcome: "not_applied"`. A rate limit (40100) or a busy entity (51021) reports `outcome: "rate_limited"` with `retryAt` and `retrySafe: true`.
+
 - `TIKTOK_ADVERTISER_IDS` is optional. Without it, every advertiser the token reaches stays accessible, and the server prints one line on stderr recommending it. Set it to the advertisers this server may use.
 - `TIKTOK_ENABLE_WRITES` still reads `1`, `yes` and `on` as `true`, and prints one deprecation line on stderr. Use `TIKTOK_ENABLE_WRITES=true`.
 - Version 2.0.1 ignored `TIKTOK_ENVIRONMENT=sandbox` and sent every request to production. Version 2.1.0 sends them to `sandbox-ads.tiktok.com`, bound to one advertiser: the single ID in `TIKTOK_ADVERTISER_IDS`, or `TIKTOK_ADVERTISER_ID`. Without either, sandbox calls are refused.
@@ -71,7 +87,7 @@ Read the current tool schemas before reusing saved arguments. Writes remain opti
 This is a GitHub source release. npm and MCP Registry versions are published separately. The commands below select this exact version; unpinned `npx` examples later in this document select the version currently available on npm.
 
 ```bash
-git clone --branch v2.1.2 --depth 1 https://github.com/get-mcp-ads/tiktok-ads-mcp-server.git
+git clone --branch v2.2.0 --depth 1 https://github.com/get-mcp-ads/tiktok-ads-mcp-server.git
 cd tiktok-ads-mcp-server
 npm ci
 npm run build
@@ -85,8 +101,8 @@ Configure your MCP client to run `node` with the absolute path to `dist/cli.js` 
 
 | | |
 |---|---|
-| **35 read tools** | Campaigns, ad groups, ads, creatives, audiences, pixels, events, Spark Ads, catalogs, delivery diagnostics |
-| **30 write tools** | Off by default. Creation and configuration of campaigns, ad groups, ads and Smart+ entities, status, budgets, renames and media uploads. Each one **previews before it applies** |
+| **39 read tools** | Campaigns, ad groups, ads, creatives, audiences, pixels, events, Spark Ads, catalogs, delivery diagnostics |
+| **43 write tools** | Off by default. Creation and configuration of campaigns, ad groups, ads and Smart+ entities, Smart Creative ads, status, budgets, renames, media and music uploads, pixels, audiences and deletions. Each one **previews before it applies** |
 | **277 metrics** | Including derived ones computed client-side |
 | **16 dimensions** | With a compatibility matrix that catches invalid combinations before they hit the API |
 | **5 resources** | Live catalogues the model can read: metrics, dimensions, compatibility rules, 12 workflow recipes |
@@ -193,7 +209,7 @@ npm start
 | `TIKTOK_APP_SECRET` | none | Optional, for endpoints needing app authentication |
 | `TIKTOK_ADVERTISER_ID` | none | Optional default, saves passing it on every call. When `TIKTOK_ADVERTISER_IDS` is set, it must be one of them |
 | `TIKTOK_BC_ID` | none | Optional Business Center ID. `TIKTOK_BUSINESS_CENTER_ID` is read when it is unset |
-| `TIKTOK_ENABLE_WRITES` | `false` | `true` registers the 30 write tools. `1`, `yes` and `on` still work with a deprecation notice until 3.0.0 |
+| `TIKTOK_ENABLE_WRITES` | `false` | `true` registers the 43 write tools. `1`, `yes` and `on` still work with a deprecation notice until 3.0.0 |
 | `TIKTOK_ENVIRONMENT` | `production` | `production` or `sandbox`. Sandbox binds every call to one advertiser: the single ID in `TIKTOK_ADVERTISER_IDS`, or `TIKTOK_ADVERTISER_ID` |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, `error` |
 
@@ -245,7 +261,7 @@ There is no option to create it running.
 Every tool is listed below. See [server-card.json](server-card.json) for complete parameter and output schemas.
 
 <details>
-<summary><b>35 read tools</b></summary>
+<summary><b>39 read tools</b></summary>
 
 | Tool | Purpose |
 | --- | --- |
@@ -281,6 +297,10 @@ Every tool is listed below. See [server-card.json](server-card.json) for complet
 | `tiktok_get_report_raw` | Run a native TikTok BASIC or AUDIENCE synchronous report with caller-selected dimensions and metrics. |
 | `tiktok_get_targeting_catalog` | Read TikTok targeting and planning catalogs: locations, languages, interests, behaviors, hashtags, Search Ads keyword ideas/health, devices, carriers, contextual tags, content exclusions, and time zones. |
 | `tiktok_get_read_endpoint` | Advanced GET-only TikTok Business API escape hatch for documented JSON read endpoints not yet modeled by a specialized MCP tool. |
+| `tiktok_search_locations` | Search TikTok location targeting tags by name or code, postal and zip codes included, for location_ids and zipcode_ids. |
+| `tiktok_get_ad_preview` | Get a shareable TikTok feed preview link for an existing ad, regular or upgraded Smart+. |
+| `tiktok_get_smart_creative_materials` | Read the Smart Creative materials of classic ad groups and the ads TikTok generated from them. |
+| `tiktok_list_identities` | List the identities an ad of this advertiser can run under: TT_USER, BC_AUTH_TT, AUTH_CODE and CUSTOMIZED_USER. |
 | `tiktok_get_carousel_music` | Get TikTok music recommendations for exactly the uploaded images in a standard, non-catalog image ad (one card) or carousel. |
 | `tiktok_get_uploaded_video` | Read one uploaded video from this advertiser’s media library. |
 | `tiktok_get_write_context` | Read the exact TikTok entity, parent settings and advertiser currency/timezone before editing or building a new configuration. |
@@ -288,7 +308,7 @@ Every tool is listed below. See [server-card.json](server-card.json) for complet
 </details>
 
 <details>
-<summary><b>30 write tools</b></summary>
+<summary><b>43 write tools</b></summary>
 
 Disabled by default. Calls preview unless explicitly confirmed. Check the configuration and exact schema before use.
 
@@ -296,6 +316,19 @@ Disabled by default. Calls preview unless explicitly confirmed. Check the config
 | --- | --- |
 | `tiktok_create_cta_portfolio` | Create a dynamic CTA portfolio from the exact approved recommendations returned by creative/cta/recommend for this advertiser. |
 | `tiktok_create_custom_identity` | Create an advertiser-owned CUSTOMIZED_USER advertising identity for Pangle or Global App Bundle. |
+| `tiktok_create_pixel` | Create a website pixel in this advertiser (developer setup mode). |
+| `tiktok_update_pixel_settings` | Change the automatic collection settings of one pixel. |
+| `tiktok_create_pixel_event` | Add one standard event to a pixel, so a CONVERT or VALUE ad group can optimise for it. |
+| `tiktok_upload_music` | Upload the advertiser's own MP3 music for image and carousel ads, classic or Smart+. |
+| `tiktok_create_smart_creative_ads` | Create Smart Creative ads in one paused classic ad group; generated ads are read back and paused. |
+| `tiktok_update_smart_creative_material_status` | Pause or reactivate one material of the Smart Creative ads in one classic ad group. |
+| `tiktok_upload_audience_file` | Upload customer emails and phones, hashed by the server, as one customer file. |
+| `tiktok_create_audience_from_file` | Create a customer file audience from uploaded file paths. |
+| `tiktok_create_rule_audience` | Create an audience from pixel, engagement, app, lead form, business account, shop or offline rules. |
+| `tiktok_create_lookalike_audience` | Create a lookalike audience from a source audience of this advertiser. |
+| `tiktok_delete_campaign` | Delete exactly one campaign, classic or Smart+. TikTok cannot restore it. |
+| `tiktok_delete_adgroup` | Delete exactly one ad group, classic or Smart+. TikTok cannot restore it. |
+| `tiktok_delete_ad` | Delete exactly one ad, classic or Smart+. TikTok cannot restore it. |
 | `tiktok_create_campaign_advanced` | Create DISABLED classic TikTok campaign. |
 | `tiktok_update_campaign_configuration` | Update classic TikTok campaign. |
 | `tiktok_create_adgroup` | Create DISABLED classic TikTok adgroup. |

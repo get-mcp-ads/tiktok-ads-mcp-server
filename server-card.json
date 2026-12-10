@@ -1,8 +1,8 @@
 {
   "serverInfo": {
     "name": "@getmcpads/tiktok-ads-mcp-server",
-    "title": "TikTok Ads MCP server: 35 read tools, 30 opt-in preview-first writes.",
-    "version": "2.1.2",
+    "title": "TikTok Ads MCP server: 39 read tools, 43 opt-in preview-first writes.",
+    "version": "2.2.0",
     "websiteUrl": "https://www.getmcpads.com/tools/tiktok-ads",
     "icons": [
       {
@@ -657,6 +657,16 @@
           "adgroupId": {
             "description": "Filter by ad group ID",
             "type": "string"
+          },
+          "adIds": {
+            "description": "Only these ad IDs, at most 100",
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d+$"
+            }
           },
           "limit": {
             "description": "Maximum number of returned items or rows. The declared bounds and default apply; use pagination for additional results.",
@@ -2894,7 +2904,7 @@
     {
       "name": "tiktok_get_targeting_catalog",
       "title": "tiktok get targeting catalog",
-      "description": "Read TikTok targeting and planning catalogs: locations, languages, interests, behaviors, hashtags, Search Ads keyword ideas/health, devices, carriers, contextual tags, content exclusions, and time zones.",
+      "description": "Read TikTok targeting and planning catalogs: locations, languages, interests, behaviors, hashtags, Search Ads keyword ideas/health, devices, carriers, contextual tags, content exclusions, and time zones. The locations catalog returns countries unless parameters.level_range says otherwise: level_range ALL lists every province, city and district (tens of megabytes), so find a region or city with tiktok_search_locations instead.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -2945,6 +2955,125 @@
         },
         "required": [
           "catalog"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_search_locations",
+      "title": "tiktok search locations",
+      "description": "Search TikTok location targeting tags by name or code, postal and zip codes included (tool/targeting/search), for location_ids and zipcode_ids. Returns TikTok's own tags with their IDs and types; nothing is built locally. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^\\d+$",
+            "description": "TikTok advertiser account ID as a string."
+          },
+          "keywords": {
+            "minItems": 1,
+            "maxItems": 100,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 100
+            },
+            "description": "Names or codes to find, for example 94304 or Paris"
+          },
+          "regionCodes": {
+            "description": "ISO countries the tags are searched in",
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            }
+          },
+          "objectiveType": {
+            "default": "TRAFFIC",
+            "description": "Native objective the tags are offered for, TRAFFIC by default",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+          },
+          "placements": {
+            "default": [
+              "PLACEMENT_TIKTOK"
+            ],
+            "description": "Native placements the tags are offered for, PLACEMENT_TIKTOK by default",
+            "minItems": 1,
+            "maxItems": 5,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+            }
+          },
+          "parameters": {
+            "description": "Additional native body fields documented for tool/targeting/search",
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "advertiserId",
+          "keywords"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
@@ -3068,6 +3197,85 @@
       }
     },
     {
+      "name": "tiktok_get_ad_preview",
+      "title": "tiktok get ad preview",
+      "description": "Get a shareable TikTok feed preview link for an existing ad, regular or upgraded Smart+. Changes nothing on the ad. The link is served by TikTok and valid for 30 days. Use it to check ads created paused before activating them.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Advertiser that owns the ad"
+          },
+          "adId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Ad ID, or upgraded Smart+ ad ID, to preview"
+          },
+          "kind": {
+            "description": "auto (default) tries a regular ad, then an upgraded Smart+ ad",
+            "type": "string",
+            "enum": [
+              "auto",
+              "regular",
+              "smart_plus"
+            ]
+          }
+        },
+        "required": [
+          "advertiserId",
+          "adId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "tiktok_get_carousel_music",
       "title": "tiktok get carousel music",
       "description": "Get TikTok music recommendations for exactly the uploaded images in a standard, non-catalog image ad (one card) or carousel. Verifies each image is carousel-usable. Read-only; select a returned music_id in the approval preview and use the same images in the ad. Music is for use on TikTok only.",
@@ -3094,6 +3302,146 @@
         "required": [
           "advertiserId",
           "imageIds"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_get_smart_creative_materials",
+      "title": "tiktok get smart creative materials",
+      "description": "Read the Smart Creative materials of classic TikTok ad groups (visuals, texts, calls to action and landing pages, each material with its material_id and status) and the ads TikTok generated from them, paused ones included. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "adgroupIds": {
+            "minItems": 1,
+            "maxItems": 20,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^\\d+$",
+              "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+            },
+            "description": "Classic ad groups of this advertiser that carry Smart Creative ads."
+          }
+        },
+        "required": [
+          "advertiserId",
+          "adgroupIds"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_list_identities",
+      "title": "tiktok list identities",
+      "description": "List the TikTok identities an ad of this advertiser can run under (identity_id, identity_type, display name, username, status): TT_USER and AUTH_CODE accounts, BC_AUTH_TT identities with their Business Center, and CUSTOMIZED_USER identities for Pangle. Every classic TikTok ad needs one. Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          }
+        },
+        "required": [
+          "advertiserId"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
@@ -3299,6 +3647,286 @@
       }
     },
     {
+      "name": "tiktok_create_pixel",
+      "title": "tiktok create pixel",
+      "description": "Create a website pixel in this advertiser (developer setup mode: events come from the site code). Returns pixel_id and pixel_code, the public code the site loads. Creates no event rule and installs no website code. TikTok recommends one pixel per website: read tiktok_get_pixels first and reuse an existing one. Expanded data sharing (automatic click and page metadata collection) starts on: turn it off with tiktok_update_pixel_settings before installing the code. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "pixelName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Exact pixel name, 40 characters at most, unique in this advertiser, for example the website it measures."
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "pixelName"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_update_pixel_settings",
+      "title": "tiktok update pixel settings",
+      "description": "Change the automatic collection settings of one pixel of this advertiser: expanded data sharing (automatic clicks and page metadata), first-party cookies and automatic advanced matching. The pixel name and its events are unchanged. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "pixelId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "pixel_id of a pixel owned by this advertiser (tiktok_get_pixels), not the pixel_code."
+          },
+          "expandedDataSharing": {
+            "description": "False stops TikTok collecting clicks, button interactions and page metadata automatically.",
+            "type": "boolean"
+          },
+          "firstPartyCookies": {
+            "description": "Whether the pixel stores its identifiers in first-party cookies on the website.",
+            "type": "boolean"
+          },
+          "automaticAdvancedMatching": {
+            "description": "All five fields, each explicit. True lets the pixel read that information from the page and send it hashed.",
+            "type": "object",
+            "properties": {
+              "phone_number": {
+                "type": "boolean"
+              },
+              "email": {
+                "type": "boolean"
+              },
+              "name": {
+                "type": "boolean"
+              },
+              "address": {
+                "type": "boolean"
+              },
+              "external_id": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "phone_number",
+              "email",
+              "name",
+              "address",
+              "external_id"
+            ],
+            "additionalProperties": false
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "pixelId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_create_pixel_event",
+      "title": "tiktok create pixel event",
+      "description": "Add one standard event to a pixel of this advertiser, so a CONVERT or VALUE ad group can optimise for it (optimization_event). Developer mode: no rule is created, the website code sends the event. Sends no event and installs no code. TikTok lists new pixel events 2 to 4 hours later. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "pixelId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "pixel_id of a pixel owned by this advertiser (tiktok_get_pixels), not the pixel_code."
+          },
+          "eventType": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]{1,63}$",
+            "description": "Standard event, as the optimization_event the ad group will use, for example ON_WEB_REGISTER (CompleteRegistration), FORM (Lead) or SHOPPING (Purchase)."
+          },
+          "eventName": {
+            "description": "Event name shown in Events Manager, 40 characters at most.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40
+          },
+          "statisticType": {
+            "description": "Count every conversion, or once per user. TikTok default: EVERY_TIME.",
+            "type": "string",
+            "enum": [
+              "EVERY_TIME",
+              "ONCE"
+            ]
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "pixelId",
+          "eventType"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
       "name": "tiktok_create_cta_portfolio",
       "title": "tiktok create cta portfolio",
       "description": "Create a dynamic CTA portfolio from the exact approved recommendations returned by creative/cta/recommend for this advertiser. Use its result.creative_portfolio_id as ad_configuration.call_to_action_id for Smart+ Spark website/app ads. Creates no ad and changes no delivery status. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
@@ -3426,6 +4054,1307 @@
         "required": [
           "advertiserId",
           "displayName"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_upload_music",
+      "title": "tiktok upload music",
+      "description": "Upload the advertiser’s own music for TikTok image and carousel ads, classic or Smart+: an MP3 the advertiser holds the rights to, at least 2 seconds and 10 MB at most. Returns its music_id at media.id, to set as music_id (Smart+: music_info.music_id). Uploaded music also plays on Pangle, where library music is silent. Creates no ad. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "bytesBase64": {
+            "type": "string",
+            "minLength": 4,
+            "maxLength": 13333336,
+            "pattern": "^[A-Za-z0-9+/]+={0,2}$",
+            "description": "Base64 MP3 bytes without a data-URL prefix, 10 MB at most once decoded. The MD5 signature TikTok verifies is computed here; bytes never appear in previews."
+          },
+          "fileName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Name TikTok shows for this music in the account, 1 to 100 characters, separate from ad names."
+          },
+          "musicScene": {
+            "description": "CAROUSEL_ADS (default) for image and carousel ads; CATALOG_CAROUSEL only for catalog carousels.",
+            "type": "string",
+            "enum": [
+              "CAROUSEL_ADS",
+              "CATALOG_CAROUSEL"
+            ]
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "bytesBase64",
+          "fileName"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_create_smart_creative_ads",
+      "title": "tiktok create smart creative ads",
+      "description": "Create Smart Creative ads in one paused classic ad group: TikTok combines up to 30 visuals, 5 texts and 3 calls to action into ads itself. This replaces Automated Creative Optimization, which TikTok no longer supports. The ad group must be new and without ads, in a TRAFFIC, WEB_CONVERSIONS, APP_PROMOTION or LEAD_GENERATION campaign. Uploaded media need a CUSTOMIZED_USER identity; Spark posts bring their own. No music field: TikTok picks the sound of image ads. Every ad TikTok generates is read back and paused if it is active. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "configuration": {
+            "type": "object",
+            "properties": {
+              "adgroup_id": {
+                "type": "string",
+                "pattern": "^\\d+$",
+                "description": "Paused classic ad group (creative_material_mode CUSTOM) with no ads yet. Not a Smart+ group."
+              },
+              "media_info_list": {
+                "minItems": 1,
+                "maxItems": 30,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "media_info": {
+                      "type": "object",
+                      "properties": {
+                        "video_info": {
+                          "description": "Uploaded video (/media/id of tiktok_upload_ad_video). Needs its cover in image_info.",
+                          "type": "object",
+                          "properties": {
+                            "video_id": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "file_name": {
+                              "type": "string",
+                              "maxLength": 100
+                            }
+                          },
+                          "required": [
+                            "video_id"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "image_info": {
+                          "description": "One image: the visual itself, or the cover of video_info in its ratio.",
+                          "minItems": 1,
+                          "maxItems": 1,
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "web_uri": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 300,
+                                "description": "Uploaded image ID (/media/id of tiktok_upload_ad_image)."
+                              },
+                              "file_name": {
+                                "type": "string",
+                                "maxLength": 100
+                              }
+                            },
+                            "required": [
+                              "web_uri"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "tiktok_item_id": {
+                          "description": "Authorized TikTok post (Spark Ads) instead of uploaded media, with its identity_id and identity_type.",
+                          "type": "string",
+                          "pattern": "^\\d+$"
+                        },
+                        "identity_id": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "identity_type": {
+                          "type": "string",
+                          "enum": [
+                            "AUTH_CODE",
+                            "TT_USER"
+                          ]
+                        },
+                        "aigc_disclosure_type": {
+                          "type": "string",
+                          "enum": [
+                            "SELF_DISCLOSURE",
+                            "NOT_DECLARED"
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "media_info"
+                  ],
+                  "additionalProperties": false
+                },
+                "description": "1 to 30 distinct materials: one image, one video with its cover, or one Spark post each."
+              },
+              "title_list": {
+                "description": "1 to 5 distinct ad texts, 12 to 40 characters per TikTok, no emoji. Required unless every material is a Spark post.",
+                "minItems": 1,
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  },
+                  "required": [
+                    "title"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "call_to_action_list": {
+                "description": "1 to 3 distinct native CTA enums. TikTok placement needs this or common_material.call_to_action_id.",
+                "minItems": 1,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "call_to_action": {
+                      "type": "string",
+                      "pattern": "^[A-Z_]{2,40}$"
+                    }
+                  },
+                  "required": [
+                    "call_to_action"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "landing_page_urls": {
+                "description": "Landing pages; cannot be updated after creation.",
+                "minItems": 1,
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "landing_page_url": {
+                      "type": "string",
+                      "maxLength": 2000,
+                      "format": "starts_with",
+                      "pattern": "^https:\\/\\/.*"
+                    }
+                  },
+                  "required": [
+                    "landing_page_url"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "page_list": {
+                "description": "1 to 3 instant page IDs from page/get.",
+                "minItems": 1,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "page_id": {
+                      "type": "string",
+                      "pattern": "^\\d+$",
+                      "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+                    }
+                  },
+                  "required": [
+                    "page_id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "deeplink_list": {
+                "maxItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "deeplink": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000
+                    },
+                    "deeplink_type": {
+                      "type": "string",
+                      "enum": [
+                        "NORMAL",
+                        "DEFERRED_DEEPLINK"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "deeplink"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "display_name_list": {
+                "description": "App or landing page display names, one per object.",
+                "minItems": 1,
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "app_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    },
+                    "landing_page_name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 40
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "card_list": {
+                "maxItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "card_id": {
+                      "type": "string",
+                      "pattern": "^\\d+$",
+                      "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+                    }
+                  },
+                  "required": [
+                    "card_id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "common_material": {
+                "type": "object",
+                "properties": {
+                  "ad_name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 512,
+                    "description": "Business ad name; TikTok numbers the generated ads after it (name_001)."
+                  },
+                  "identity_id": {
+                    "description": "CUSTOMIZED_USER identity, required for uploaded media.",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "identity_type": {
+                    "type": "string",
+                    "const": "CUSTOMIZED_USER"
+                  },
+                  "call_to_action_id": {
+                    "description": "Dynamic CTA portfolio (tiktok_create_cta_portfolio); replaces call_to_action_list.",
+                    "type": "string",
+                    "pattern": "^\\d+$"
+                  },
+                  "creative_authorized": {
+                    "type": "boolean"
+                  },
+                  "playable_url": {
+                    "type": "string",
+                    "format": "starts_with",
+                    "pattern": "^https:\\/\\/.*"
+                  },
+                  "fallback_type": {
+                    "type": "string",
+                    "enum": [
+                      "APP_INSTALL",
+                      "WEBSITE"
+                    ]
+                  },
+                  "tracking_info": {
+                    "type": "object",
+                    "properties": {
+                      "impression_tracking_urls": {
+                        "maxItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "click_tracking_urls": {
+                        "maxItems": 1,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "format": "uri"
+                        }
+                      },
+                      "tracking_pixel_id": {
+                        "type": "string",
+                        "pattern": "^\\d+$",
+                        "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+                      },
+                      "tracking_app_id": {
+                        "type": "string",
+                        "pattern": "^\\d+$",
+                        "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+                      },
+                      "tracking_offline_event_set_ids": {
+                        "maxItems": 50,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "pattern": "^\\d+$",
+                          "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "ad_name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "adgroup_id",
+              "media_info_list",
+              "common_material"
+            ],
+            "additionalProperties": false,
+            "description": "Native /ad/aco/create/ settings. is_smart_creative is set by the tool."
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "configuration"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_update_smart_creative_material_status",
+      "title": "tiktok update smart creative material status",
+      "description": "Pause or reactivate one material (a visual or an ad text) of the Smart Creative ads in one classic ad group. Ad group, campaign and ad statuses are unchanged; the library asset is not modified. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "adgroupId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Classic ad group that carries Smart Creative ads."
+          },
+          "materialId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact material_id from tiktok_get_smart_creative_materials, never a video_id or image ID."
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ENABLE",
+              "DISABLE"
+            ],
+            "description": "ENABLE lets TikTok use this material again; it does not activate paused parents. DISABLE pauses it."
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "adgroupId",
+          "materialId",
+          "status"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_upload_audience_file",
+      "title": "tiktok upload audience file",
+      "description": "Upload customer emails and phones (hashed by the server) or their digests to this advertiser as one TikTok customer file and return its file_path for tiktok_create_audience_from_file. Creates no audience. When every person has both digests the file uses MULTIPLE_TYPES (email_SHA256 and phone_SHA256 columns). Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "members": {
+            "minItems": 1,
+            "maxItems": 10000,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "email": {
+                  "description": "Email address; the server normalizes and hashes it with SHA-256 before upload.",
+                  "type": "string",
+                  "minLength": 3,
+                  "maxLength": 320
+                },
+                "phone": {
+                  "description": "Phone number in international format, for example +15550100000; the server normalizes and hashes it.",
+                  "type": "string",
+                  "minLength": 6,
+                  "maxLength": 32
+                },
+                "emailSha256": {
+                  "description": "Or the SHA-256 of the email address, trimmed and lowercased before hashing.",
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                },
+                "phoneSha256": {
+                  "description": "Or the SHA-256 of the phone number, in E.164 with its leading + and country code, for example +15550100000 before hashing.",
+                  "type": "string",
+                  "pattern": "^[a-f0-9]{64}$"
+                }
+              },
+              "additionalProperties": false
+            },
+            "description": "People of the list, one entry each: plain emails and phones, hashed by the server, or digests you computed. Raw values are never sent, returned or logged. Previews count them without showing a digest."
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "members"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_create_audience_from_file",
+      "title": "tiktok create audience from file",
+      "description": "Create a TikTok customer file audience in this advertiser from the file_path values of tiktok_upload_audience_file. TikTok matches it within 48 hours; an ad group can use it once it is valid and large enough. Include it with audience_ids or exclude it with excluded_audience_ids on an ad group. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Exact audience name, 128 characters at most."
+          },
+          "filePaths": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "description": "file_path values returned by tiktok_upload_audience_file for this same advertiser."
+          },
+          "calculateType": {
+            "type": "string",
+            "enum": [
+              "EMAIL_SHA256",
+              "PHONE_SHA256",
+              "MULTIPLE_TYPES"
+            ],
+            "description": "The calculateType returned with these files; every file must share it."
+          },
+          "retentionInDays": {
+            "description": "Fixed lifetime in days from creation, 1 to 365. Omitted: TikTok keeps the audience 365 days after its last use or change.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "name",
+          "filePaths",
+          "calculateType"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_create_rule_audience",
+      "title": "tiktok create rule audience",
+      "description": "Create a TikTok audience from rules: website visitors of a pixel (PIXEL), people who engaged with ad groups (ENGAGEMENT), app, lead form, business account, shop or offline activity. TikTok builds it within 48 hours. Include it with audience_ids or exclude it with excluded_audience_ids on an ad group. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Exact audience name, 128 characters at most."
+          },
+          "audienceType": {
+            "type": "string",
+            "enum": [
+              "PIXEL",
+              "ENGAGEMENT",
+              "APP",
+              "LEAD_GENERATION",
+              "BUSINESS_ACCOUNT",
+              "TIKTOK_SHOP",
+              "OFFLINE",
+              "ENGAGEMENT_ORGANIC_VIDEO",
+              "ENGAGEMENT_LIVE_VIDEO"
+            ],
+            "description": "Native audience_type."
+          },
+          "ruleSpec": {
+            "type": "object",
+            "properties": {
+              "inclusion_rule_set": {
+                "type": "object",
+                "properties": {
+                  "operator": {
+                    "type": "string",
+                    "const": "OR",
+                    "description": "Rules combine with OR."
+                  },
+                  "rules": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "event_source_ids": {
+                          "description": "Pixel IDs (PIXEL), ad group IDs (ENGAGEMENT), app IDs (APP), post or live IDs, core user IDs (BUSINESS_ACCOUNT), shop or offline event set IDs. Omit for LEAD_GENERATION.",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                          }
+                        },
+                        "retention_days": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "const": 7
+                            },
+                            {
+                              "type": "number",
+                              "const": 14
+                            },
+                            {
+                              "type": "number",
+                              "const": 30
+                            },
+                            {
+                              "type": "number",
+                              "const": 60
+                            },
+                            {
+                              "type": "number",
+                              "const": 90
+                            },
+                            {
+                              "type": "number",
+                              "const": 180
+                            }
+                          ],
+                          "description": "Lookback window in days: 7, 14, 30, 60, 90 or 180."
+                        },
+                        "filter_set": {
+                          "type": "object",
+                          "properties": {
+                            "operator": {
+                              "type": "string",
+                              "const": "OR"
+                            },
+                            "filters": {
+                              "minItems": 1,
+                              "maxItems": 1,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string",
+                                    "const": "EVENT"
+                                  },
+                                  "operator": {
+                                    "type": "string",
+                                    "const": "EQ"
+                                  },
+                                  "value": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "description": "Native event, for example PAGE BROWSE or COMPLETE PAYMENT (pixel), CLICK or PLAY 6S (ad engagement)."
+                                  },
+                                  "parameter_filters": {
+                                    "description": "Optional URL keyword (field URL) and pixel parameter filters: field, operator and the value TikTok documents.",
+                                    "maxItems": 11,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "operator",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "operator",
+                            "filters"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "retention_days",
+                        "filter_set"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "operator",
+                  "rules"
+                ],
+                "additionalProperties": false
+              },
+              "exclusion_rule_set": {
+                "type": "object",
+                "properties": {
+                  "operator": {
+                    "type": "string",
+                    "const": "OR",
+                    "description": "Rules combine with OR."
+                  },
+                  "rules": {
+                    "minItems": 1,
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "event_source_ids": {
+                          "description": "Pixel IDs (PIXEL), ad group IDs (ENGAGEMENT), app IDs (APP), post or live IDs, core user IDs (BUSINESS_ACCOUNT), shop or offline event set IDs. Omit for LEAD_GENERATION.",
+                          "minItems": 1,
+                          "maxItems": 50,
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9_-]{1,64}$"
+                          }
+                        },
+                        "retention_days": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "const": 7
+                            },
+                            {
+                              "type": "number",
+                              "const": 14
+                            },
+                            {
+                              "type": "number",
+                              "const": 30
+                            },
+                            {
+                              "type": "number",
+                              "const": 60
+                            },
+                            {
+                              "type": "number",
+                              "const": 90
+                            },
+                            {
+                              "type": "number",
+                              "const": 180
+                            }
+                          ],
+                          "description": "Lookback window in days: 7, 14, 30, 60, 90 or 180."
+                        },
+                        "filter_set": {
+                          "type": "object",
+                          "properties": {
+                            "operator": {
+                              "type": "string",
+                              "const": "OR"
+                            },
+                            "filters": {
+                              "minItems": 1,
+                              "maxItems": 1,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "field": {
+                                    "type": "string",
+                                    "const": "EVENT"
+                                  },
+                                  "operator": {
+                                    "type": "string",
+                                    "const": "EQ"
+                                  },
+                                  "value": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 100,
+                                    "description": "Native event, for example PAGE BROWSE or COMPLETE PAYMENT (pixel), CLICK or PLAY 6S (ad engagement)."
+                                  },
+                                  "parameter_filters": {
+                                    "description": "Optional URL keyword (field URL) and pixel parameter filters: field, operator and the value TikTok documents.",
+                                    "maxItems": 11,
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {}
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "field",
+                                  "operator",
+                                  "value"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "operator",
+                            "filters"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "retention_days",
+                        "filter_set"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                },
+                "required": [
+                  "operator",
+                  "rules"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "inclusion_rule_set"
+            ],
+            "additionalProperties": false,
+            "description": "Native rule_spec: people matching an inclusion rule, minus those matching an exclusion rule."
+          },
+          "isAutoRefresh": {
+            "description": "Refresh daily with the lookback window. TikTok default: true.",
+            "type": "boolean"
+          },
+          "retentionInDays": {
+            "description": "Fixed lifetime in days from creation, 1 to 365. Omitted: TikTok keeps the audience 365 days after its last use or change.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "identityId": {
+            "description": "Required for ENGAGEMENT_ORGANIC_VIDEO and ENGAGEMENT_LIVE_VIDEO.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "identityType": {
+            "description": "Required for ENGAGEMENT_ORGANIC_VIDEO and ENGAGEMENT_LIVE_VIDEO.",
+            "type": "string",
+            "enum": [
+              "TT_USER",
+              "BC_AUTH_TT"
+            ]
+          },
+          "identityAuthorizedBcId": {
+            "description": "Business Center ID, required with BC_AUTH_TT.",
+            "type": "string",
+            "pattern": "^\\d+$"
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "name",
+          "audienceType",
+          "ruleSpec"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_create_lookalike_audience",
+      "title": "tiktok create lookalike audience",
+      "description": "Create a TikTok lookalike audience from a source audience of this advertiser: at least 100 people and not itself a lookalike. TikTok builds it within 48 hours. Include it with audience_ids or exclude it with excluded_audience_ids on an ad group. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Exact audience name, 128 characters at most."
+          },
+          "sourceAudienceId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Source audience ID in this advertiser (customer file or rule audience)."
+          },
+          "includeSource": {
+            "type": "boolean",
+            "description": "Whether the lookalike also contains the source audience."
+          },
+          "mobileOs": {
+            "type": "string",
+            "enum": [
+              "ALL",
+              "ANDROID",
+              "IOS"
+            ],
+            "description": "Devices of the lookalike."
+          },
+          "placements": {
+            "minItems": 1,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z &]{1,39}$"
+            },
+            "description": "Native placements, for example [\"TikTok\"]; TikTok also documents Pangle."
+          },
+          "locationIds": {
+            "minItems": 1,
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            },
+            "description": "Lookalike country codes, for example [\"FR\"]."
+          },
+          "audienceSize": {
+            "type": "string",
+            "enum": [
+              "NARROW",
+              "BALANCED",
+              "BROAD"
+            ],
+            "description": "Similarity against reach."
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "name",
+          "sourceAudienceId",
+          "includeSource",
+          "mobileOs",
+          "placements",
+          "locationIds",
+          "audienceSize"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },
@@ -4188,7 +6117,7 @@
                 }
               },
               "location_ids": {
-                "description": "Explicit geographic targeting IDs returned by TikTok targeting catalogs; do not invent country IDs.",
+                "description": "TikTok location IDs (France is 3017382), never ISO country codes. Find a region, city or postal code with tiktok_search_locations; never read the whole location catalogue.",
                 "maxItems": 100,
                 "type": "array",
                 "items": {
@@ -4847,7 +6776,7 @@
                 }
               },
               "location_ids": {
-                "description": "Explicit geographic targeting IDs returned by TikTok targeting catalogs; do not invent country IDs.",
+                "description": "TikTok location IDs (France is 3017382), never ISO country codes. Find a region, city or postal code with tiktok_search_locations; never read the whole location catalogue.",
                 "maxItems": 100,
                 "type": "array",
                 "items": {
@@ -5333,7 +7262,7 @@
                       "type": "string"
                     },
                     "music_id": {
-                      "description": "For CAROUSEL_ADS, use a carousel-compatible music_id from tiktok_get_carousel_music for these exact images. Generic CREATIVE_ASSET library music is not interchangeable.",
+                      "description": "For CAROUSEL_ADS: a recommendation of tiktok_get_carousel_music for these images, a CAROUSEL_ADS library track, or tiktok_upload_music. CREATIVE_ASSET music is refused.",
                       "type": "string"
                     },
                     "page_id": {
@@ -5814,7 +7743,7 @@
                       "type": "string"
                     },
                     "music_id": {
-                      "description": "For CAROUSEL_ADS, use a carousel-compatible music_id from tiktok_get_carousel_music for these exact images. Generic CREATIVE_ASSET library music is not interchangeable.",
+                      "description": "For CAROUSEL_ADS: a recommendation of tiktok_get_carousel_music for these images, a CAROUSEL_ADS library track, or tiktok_upload_music. CREATIVE_ASSET music is refused.",
                       "type": "string"
                     },
                     "page_id": {
@@ -6684,7 +8613,7 @@
                     }
                   },
                   "location_ids": {
-                    "description": "Explicit geographic targeting IDs returned by TikTok targeting catalogs; do not invent country IDs.",
+                    "description": "TikTok location IDs (France is 3017382), never ISO country codes. Find a region, city or postal code with tiktok_search_locations; never read the whole location catalogue.",
                     "maxItems": 100,
                     "type": "array",
                     "items": {
@@ -6770,6 +8699,10 @@
               "zalo_id_type": {
                 "description": "Native TikTok zalo id type. Check the current entity and applicable objective before supplying it.",
                 "type": "string"
+              },
+              "search_result_enabled": {
+                "description": "Search results placement: true also shows the ads in TikTok search results, false keeps them out. TikTok may turn it on when omitted, so send false when the person does not want search.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -7087,7 +9020,7 @@
                     }
                   },
                   "location_ids": {
-                    "description": "Explicit geographic targeting IDs returned by TikTok targeting catalogs; do not invent country IDs.",
+                    "description": "TikTok location IDs (France is 3017382), never ISO country codes. Find a region, city or postal code with tiktok_search_locations; never read the whole location catalogue.",
                     "maxItems": 100,
                     "type": "array",
                     "items": {
@@ -7156,6 +9089,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "search_result_enabled": {
+                "description": "Search results placement: true also shows the ads in TikTok search results, false keeps them out. TikTok may turn it on when omitted, so send false when the person does not want search.",
+                "type": "boolean"
               }
             },
             "required": [
@@ -7393,6 +9330,11 @@
                       "NON_CATALOG",
                       "CATALOG"
                     ]
+                  },
+                  "identity_authorized_bc_id": {
+                    "description": "Business Center ID that authorized a BC_AUTH_TT identity. Required with identity_type BC_AUTH_TT.",
+                    "type": "string",
+                    "pattern": "^\\d{1,24}$"
                   }
                 },
                 "additionalProperties": false
@@ -7510,7 +9452,7 @@
                           "properties": {
                             "music_id": {
                               "type": "string",
-                              "description": "For CAROUSEL_ADS, use a carousel-compatible music_id from tiktok_get_carousel_music for these exact images. Generic CREATIVE_ASSET library music is not interchangeable."
+                              "description": "For CAROUSEL_ADS: a recommendation of tiktok_get_carousel_music for these images, a CAROUSEL_ADS library track, or tiktok_upload_music. CREATIVE_ASSET music is refused."
                             }
                           },
                           "required": [
@@ -7919,7 +9861,7 @@
                           "properties": {
                             "music_id": {
                               "type": "string",
-                              "description": "For CAROUSEL_ADS, use a carousel-compatible music_id from tiktok_get_carousel_music for these exact images. Generic CREATIVE_ASSET library music is not interchangeable."
+                              "description": "For CAROUSEL_ADS: a recommendation of tiktok_get_carousel_music for these images, a CAROUSEL_ADS library track, or tiktok_upload_music. CREATIVE_ASSET music is refused."
                             }
                           },
                           "required": [
@@ -8389,6 +10331,243 @@
           "advertiserId",
           "entityId",
           "status"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_delete_campaign",
+      "title": "tiktok delete campaign",
+      "description": "Delete exactly one TikTok campaign of this advertiser (operation_status DELETE). TikTok cannot restore it and deletes what it contains; pausing (DISABLE) is the reversible choice. Ownership is read first. Apply only after the person explicitly asked for this deletion. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "entityId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "smartPlus": {
+            "default": false,
+            "description": "True for an upgraded Smart+ campaign; false for a classic one.",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "entityId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_delete_adgroup",
+      "title": "tiktok delete adgroup",
+      "description": "Delete exactly one TikTok ad group of this advertiser (operation_status DELETE). TikTok cannot restore it and deletes what it contains; pausing (DISABLE) is the reversible choice. Ownership is read first. Apply only after the person explicitly asked for this deletion. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "entityId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "smartPlus": {
+            "default": false,
+            "description": "True for an upgraded Smart+ adgroup; false for a classic one.",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "entityId"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#"
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "result": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              },
+              {
+                "type": "array",
+                "items": {}
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Original tool result: parsed JSON when the text is JSON, otherwise the text or multiple MCP content blocks. Provider fields depend on the selected query."
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
+    },
+    {
+      "name": "tiktok_delete_ad",
+      "title": "tiktok delete ad",
+      "description": "Delete exactly one TikTok ad of this advertiser (operation_status DELETE). TikTok cannot restore it; pausing (DISABLE) is the reversible choice. Ownership is read first. Apply only after the person explicitly asked for this deletion. Local preview by default. No automatic retry; advertiser ownership is checked before applying.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "advertiserId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "entityId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Exact TikTok numeric ID as a string, never a rounded JavaScript number."
+          },
+          "smartPlus": {
+            "default": false,
+            "description": "True for an upgraded Smart+ ad (its smart_plus_ad_id); false for a classic one.",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "Apply only when true. Default is a local preview without any TikTok call. Never retry an uncertain POST automatically.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "advertiserId",
+          "entityId"
         ],
         "$schema": "http://json-schema.org/draft-07/schema#"
       },

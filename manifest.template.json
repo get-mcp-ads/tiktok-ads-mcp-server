@@ -2,8 +2,8 @@
   "manifest_version": "0.3",
   "name": "tiktok-ads-mcp-server",
   "display_name": "TikTok Ads by getmcpads",
-  "version": "2.1.2",
-  "description": "TikTok Ads MCP server: 35 read tools, 30 opt-in preview-first writes.",
+  "version": "2.2.0",
+  "description": "TikTok Ads MCP server: 39 read tools, 43 opt-in preview-first writes.",
   "author": {
     "name": "getmcpads",
     "url": "https://www.getmcpads.com"
@@ -78,7 +78,7 @@
     "tiktok_enable_writes": {
       "type": "string",
       "title": "Tiktok Enable Writes",
-      "description": "true exposes 30 write tools. Defaults to false. Calls preview unless confirm is true.",
+      "description": "true exposes 43 write tools. Defaults to false. Calls preview unless confirm is true.",
       "required": false,
       "sensitive": false,
       "default": "false"

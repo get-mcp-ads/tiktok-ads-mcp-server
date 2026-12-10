@@ -1,8 +1,8 @@
 {
   "name": "@getmcpads/tiktok-ads-mcp-server",
-  "version": "2.1.2",
+  "version": "2.2.0",
   "mcpName": "com.getmcpads/tiktok-ads",
-  "description": "TikTok Ads MCP server: 35 read tools, 30 opt-in preview-first writes.",
+  "description": "TikTok Ads MCP server: 39 read tools, 43 opt-in preview-first writes.",
   "license": "Apache-2.0",
   "type": "module",
   "main": "./dist/index.js",

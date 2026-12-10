@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.2.0 - 2026-12-10 - Smart+ migration, audiences, pixels and faster reports
+- Refuse, from 2027-01-01, classic creation of WEB_CONVERSIONS, PRODUCT_SALES, APP_PROMOTION and LEAD_GENERATION campaigns outside Search, and of ad groups and ads under them, before any request. TikTok ends that flow on that date; the message points to the upgraded Smart+ tools. Nothing is refused before then.
+- Add `tiktok_search_locations`, which finds location, postal and zip code targeting tags by name or code. `tiktok_get_targeting_catalog` now returns countries for `locations` unless `parameters.level_range` is set.
+- Add `tiktok_get_ad_preview`, a 30-day shareable TikTok feed preview link for an existing regular or upgraded Smart+ ad. The ad is not changed.
+- Add `tiktok_list_identities` and `tiktok_get_smart_creative_materials` (read-only).
+- Add write tools, preview first like every other write: `tiktok_create_pixel`, `tiktok_update_pixel_settings`, `tiktok_create_pixel_event`, `tiktok_upload_music`, `tiktok_create_smart_creative_ads`, `tiktok_update_smart_creative_material_status`, `tiktok_upload_audience_file`, `tiktok_create_audience_from_file`, `tiktok_create_rule_audience`, `tiktok_create_lookalike_audience`, `tiktok_delete_campaign`, `tiktok_delete_adgroup` and `tiktok_delete_ad`.
+- Customer files take plain emails and phones and hash them with SHA-256 before the upload; raw values are never sent, returned or logged.
+- Accept `search_result_enabled` on Smart+ ad groups and `identity_authorized_bc_id` on ad creatives. Send `targeting_optimization_mode: MANUAL` on a Smart+ ad group whose targeting uses criteria that AUTOMATIC ignores, when no mode is given.
+- Refuse before any request: more than 20 creatives in one `tiktok_create_ads` call, more than 50 creatives or 5 ad texts in one Smart+ ad, a classic ad without identity, and `creative_material_mode: DYNAMIC`, which TikTok no longer supports.
+- Fill the defaults TikTok requires on classic creation: `budget_mode` on campaigns, `promotion_type: WEBSITE` and lowest-cost bidding on website ad groups without them. A classic video ad without a cover gets its video's own cover, and a pixel given by its code is read as its `pixel_id`.
+- Read back every ID a write returns, 100 per request, and leave the write unconfirmed when one is missing, when TikTok returns fewer ads than creatives, or when a boolean setting did not change.
+- Report a write TikTok refuses with a 4xxxx code as `applied: false, outcome: "rejected"`. Report the rate limit (40100) and a busy entity (51021) as `outcome: "rate_limited"` with `retryAt` and `retrySafe: true`. Server errors stay uncertain.
+- Give uploads 90 seconds instead of 30, and read a new custom identity again briefly before leaving it unconfirmed.
+- Read report pages and the three delivery status lists concurrently, at most four report requests at once, keeping page order and the first error in order. The rate limiter now spaces concurrent callers correctly.
+- Read pixel events from the pixel list rows TikTok returns, with at most 20 pixels per page. `tiktok_get_campaigns` filters by `secondary_status`, and `tiktok_get_ads` accepts `adIds`.
+
 ## 2.1.2 - 2026-11-08 - Maintainer metadata update
 - List the getmcpads team as maintainer in `package.json`, the README and `SOURCE_SYNC.md`.
 - No change to tools, parameters, descriptions or runtime behaviour.
