@@ -45,6 +45,7 @@ Run locally with your own platform credentials and a client that supports stdio 
 - Give uploads 90 seconds instead of 30, and read a new custom identity again briefly before leaving it unconfirmed.
 - Read report pages and the three delivery status lists concurrently, at most four report requests at once, keeping page order and the first error in order. The rate limiter now spaces concurrent callers correctly.
 - Read pixel events from the pixel list rows TikTok returns, with at most 20 pixels per page. `tiktok_get_campaigns` filters by `secondary_status`, and `tiktok_get_ads` accepts `adIds`.
+- Update the lockfile to `hono` 4.13.24, `@hono/node-server` 2.1.11 and `cross-spawn` 7.1.2, which fix the advisories GHSA-ghv9-86vm-4v8m, GHSA-jpvv-r467-5p4w and GHSA-4m76-xfj5-7975 among others. `npm audit --omit=dev` reports no vulnerability again.
 
 **Earlier releases**
 
