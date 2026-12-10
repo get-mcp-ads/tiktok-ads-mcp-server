@@ -75,6 +75,45 @@ export function assertSafeTikTokApiUrl(rawEndpoint: string, environment: TikTokE
 // ERROR HANDLING
 // ============================================
 
+export type ReportSlot = <T>(task: () => Promise<T>) => Promise<T>;
+
+/** Report pages read at once. The rate limiter still spaces every request. */
+export const REPORT_CONCURRENCY = 4;
+
+/** Waits for every request, then fails with the first error in request order, as a sequential read would. */
+export async function settledInOrder<T>(work: Promise<T>[]): Promise<T[]> {
+  const settled = await Promise.allSettled(work);
+  const failed = settled.find((result) => result.status === "rejected");
+  if (failed) throw (failed as PromiseRejectedResult).reason;
+  return settled.map((result) => (result as PromiseFulfilledResult<T>).value);
+}
+
+/** At most `limit` report requests in flight. After a failure, queued requests are not sent. */
+export function reportSlots(limit = REPORT_CONCURRENCY): ReportSlot {
+  let active = 0;
+  let failure: { error: unknown } | null = null;
+  const waiting: (() => void)[] = [];
+  return <T>(task: () => Promise<T>): Promise<T> => new Promise<T>((resolve, reject) => {
+    const run = () => {
+      if (failure) {
+        reject(failure.error);
+        waiting.shift()?.();
+        return;
+      }
+      active++;
+      Promise.resolve().then(task).then(resolve, (error) => {
+        failure ??= { error };
+        reject(error);
+      }).finally(() => {
+        active--;
+        waiting.shift()?.();
+      });
+    };
+    if (active < limit) run();
+    else waiting.push(run);
+  });
+}
+
 export class TikTokApiException extends Error {
   code: number;
   requestId: string;
@@ -230,9 +269,9 @@ export class TikTokClient {
     }
   }
 
-  private scopedUrl(endpoint: string): URL {
+  private scopedUrl(endpoint: string, bodyIds: string[] = []): URL {
     const url = assertSafeTikTokApiUrl(endpoint, this.environment);
-    const ids = url.searchParams.getAll("advertiser_id");
+    const ids = [...url.searchParams.getAll("advertiser_id"), ...bodyIds];
     for (const raw of url.searchParams.getAll("advertiser_ids")) {
       let values: unknown;
       try { values = JSON.parse(raw); } catch { throw new Error("Invalid TikTok advertiser_ids."); }
@@ -327,8 +366,8 @@ export class TikTokClient {
     method: "GET" | "POST" = "GET",
     body?: Record<string, unknown>
   ): Promise<T> {
-    const url = this.scopedUrl(endpoint);
-    if (body && typeof body.advertiser_id === "string") this.assertAdvertiserScope([body.advertiser_id]);
+    // A POST read names its advertiser in the body: it is scoped like a query parameter.
+    const url = this.scopedUrl(endpoint, body && typeof body.advertiser_id === "string" ? [body.advertiser_id] : []);
     return this.rateLimiter.execute(async () => {
       logger.debug("tiktok", `${method} ${redactSecrets(url.toString())}`);
       if (body) {
@@ -349,6 +388,19 @@ export class TikTokClient {
       });
       return data as T;
     });
+  }
+
+  /** TikTok answers its targeting search to POST only: the one read sent that way, never a mutation path. */
+  public async searchTargeting(body: Record<string, unknown>): Promise<unknown> {
+    return this.request<unknown>("tool/targeting/search/", "POST", body);
+  }
+
+  /** Asks TikTok for a shareable preview of an existing ad. The ad itself is not changed. */
+  public async previewExistingAd(advertiserId: string, adId: string, kind: "regular" | "smart_plus"): Promise<unknown> {
+    if (!/^\d+$/.test(advertiserId) || !/^\d+$/.test(adId)) throw new Error("TikTok preview needs a numeric advertiser ID and ad ID.");
+    return kind === "smart_plus"
+      ? this.request<unknown>("smart_plus/ad/preview/", "POST", { advertiser_id: advertiserId, preview_type: "AD", smart_plus_ad_id: adId })
+      : this.request<unknown>("creative/ads_preview/create/", "POST", { advertiser_id: advertiserId, preview_type: "AD", ad_id: adId });
   }
 
   // ============================================
@@ -696,50 +748,38 @@ export class TikTokClient {
   /**
    * Execute a query with automatic pagination
    */
-  async fetchAllPages(request: TikTokApiRequest): Promise<TikTokInsightRow[]> {
-    const allRows: TikTokInsightRow[] = [];
-    let currentPage = 1;
-    let hasMore = true;
-
-    // Le plafond de lignes, et le plafond de pages qui en découle.
-    //
-    // Un Worker n'a droit qu'à cinquante sous-requêtes par invocation, toutes
-    // confondues : la base, les jetons, et chaque page de rapport. Dépasser ne
-    // rend pas une réponse partielle, ça tue l'invocation entière. Le garde
-    // précédent était fixé à cent pages, soit le double de ce que le runtime
-    // autorise, donc il ne gardait rien.
-    const maxRows = typeof request.max_rows === "number" ? request.max_rows : Infinity;
+  async fetchAllPages(request: TikTokApiRequest, slot: ReportSlot = reportSlots()): Promise<TikTokInsightRow[]> {
+    // The first page gives the page count; later pages are read a few at a
+    // time, never more than the rows still needed, and kept in page order.
+    const maxRows = typeof request.max_rows === "number" && !Number.isNaN(request.max_rows) ? request.max_rows : Infinity;
     const MAX_PAGES = 8;
-
-    while (hasMore) {
-      const pageRequest = { ...request, page: currentPage };
-      const response = await this.fetchBasicReport(pageRequest);
-
-      if (response.data?.list) {
-        allRows.push(...response.data.list);
-      }
-
-      // Check if there are more pages
-      const pageInfo = response.data?.page_info;
-      if (pageInfo) {
-        if (currentPage === 1) {
-          logger.info("tiktok", `Pagination: total_page=${pageInfo.total_page}, total_number=${pageInfo.total_number}, page_size=${pageInfo.page_size}`);
+    const allRows: TikTokInsightRow[] = [];
+    const first = await slot(() => this.fetchBasicReport({ ...request, page: 1 }));
+    if (first.data?.list) allRows.push(...first.data.list);
+    const pageInfo = first.data?.page_info;
+    if (pageInfo) logger.info("tiktok", `Pagination: total_page=${pageInfo.total_page}, total_number=${pageInfo.total_number}, page_size=${pageInfo.page_size}`);
+    const totalPages = pageInfo ? Math.ceil(Number(pageInfo.total_page)) : 1;
+    const lastPage = Math.min(Number.isFinite(totalPages) ? totalPages : 1, MAX_PAGES);
+    const perPage = Math.max(1, Number(pageInfo?.page_size) || first.data?.list?.length || 1);
+    let used = 1;
+    let next = 2;
+    let more = Boolean(pageInfo) && allRows.length < maxRows;
+    while (more && next <= lastPage) {
+      const batch = Number.isFinite(maxRows) ? Math.max(1, Math.ceil((maxRows - allRows.length) / perPage)) : lastPage - next + 1;
+      const pages = Array.from({ length: Math.min(batch, lastPage - next + 1) }, (_, i) => next + i);
+      const responses = await settledInOrder(pages.map((page) => slot(() => this.fetchBasicReport({ ...request, page }))));
+      for (const response of responses) {
+        if (response.data?.list) allRows.push(...response.data.list);
+        used++;
+        if (!response.data?.page_info || allRows.length >= maxRows) {
+          more = false;
+          break;
         }
-        hasMore = currentPage < pageInfo.total_page;
-        currentPage++;
-      } else {
-        hasMore = false;
       }
-
-      if (allRows.length >= maxRows) break;
-
-      if (currentPage > MAX_PAGES) {
-        logger.warn("tiktok", `Stopped at ${MAX_PAGES} pages to stay inside the Worker subrequest budget`);
-        break;
-      }
+      next += pages.length;
     }
-
-    logger.info("tiktok", `fetchAllPages complete: ${allRows.length} total rows across ${currentPage - 1} pages`);
+    if (more && totalPages > MAX_PAGES) logger.warn("tiktok", `Stopped at ${MAX_PAGES} pages`);
+    logger.info("tiktok", `fetchAllPages complete: ${allRows.length} total rows across ${used} pages`);
     return allRows;
   }
 
@@ -761,17 +801,14 @@ export class TikTokClient {
     const startTime = Date.now();
     const resultSets: TikTokInsightRow[][] = [];
 
-    // Execute all requests
-    for (const request of plan.requests) {
-      try {
-        const rows = fetchAll
-          ? await this.fetchAllPages(request)
-          : (await this.fetchBasicReport(request)).data?.list || [];
-        resultSets.push(rows);
-      } catch (error) {
-        logger.error("tiktok", "Error executing TikTok API request", error);
-        throw error;
-      }
+    const slot = reportSlots();
+    try {
+      resultSets.push(...await settledInOrder(plan.requests.map(async (request) => fetchAll
+        ? this.fetchAllPages(request, slot)
+        : (await slot(() => this.fetchBasicReport(request))).data?.list || [])));
+    } catch (error) {
+      logger.error("tiktok", "Error executing TikTok API request", error);
+      throw error;
     }
 
     // Flatten nested TikTok response structure (metrics/dimensions objects)

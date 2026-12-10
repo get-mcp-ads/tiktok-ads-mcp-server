@@ -4,6 +4,7 @@ import type { ToolShape } from "../../tool-quality.js";
 import { toPlainAmount } from "../../core/money.js";
 import { registerTikTokExtendedWrites } from "./extended-writes.js";
 import { tiktokWriteApi } from "./write-api.js";
+import { assertLegacyFlowOpen } from "./legacy-flow.js";
 type Handler = (args: Record<string, unknown>) => Promise<unknown>;
 type Collector = { tool: (n: string, d: string, s: ToolShape, h: Handler) => void };
 
@@ -53,7 +54,10 @@ export function registerTikTokWrites(c: Collector, config: Record<string, string
         if(a.adGroupId){const group=await api.entity(a.advertiserId,'adgroup',a.adGroupId);if(a.budget!==undefined){const parent=await api.entity(a.advertiserId,'campaign',String(group.campaign_id));if(parent.budget_optimize_on)throw new Error('Campaign budget optimization is enabled; edit the campaign budget instead.');}}
       }
       return await h(a);
-    } catch(error) { const e=error as Error & {code?:number;requestId?:string;outcome?:string};return {isError:true,content:[{type:'text' as const,text:JSON.stringify({error:e.message,code:e.code,requestId:e.requestId,outcome:e.outcome||'not_applied',retrySafe:false})}]}; }
+    } catch(error) { const e=error as Error & {code?:number;requestId?:string;outcome?:string};
+      // TikTok's 40100 is its rate limit and refuses the request whole: nothing was applied, and the same request can be sent again later.
+      if(e.code===40100&&(e.outcome||'not_applied')==='not_applied'){const retryAt=new Date(Date.now()+5*60_000).toISOString();return {isError:true,content:[{type:'text' as const,text:JSON.stringify({error:`TikTok refused this request for its rate limit (40100); nothing was created or changed. Send the same request again after ${retryAt}.`,code:e.code,requestId:e.requestId,applied:false,outcome:'rate_limited',retryAt,retrySafe:true})}]};}
+      return {isError:true,content:[{type:'text' as const,text:JSON.stringify({error:e.message,code:e.code,requestId:e.requestId,outcome:e.outcome||'not_applied',retrySafe:false})}]}; }
   }); } };
   // Legacy tools share the same scoped transport and uncertain-outcome handling.
   const request = (url:string, init:RequestInit, _context:string) => api.call(url.slice(api.base.length+1),'POST',JSON.parse(String(init.body)));
@@ -111,6 +115,7 @@ export function registerTikTokWrites(c: Collector, config: Record<string, string
     },
     async (a) => {
       const { advertiserId, name, objective, budget, budgetMode, confirm } = a as Record<string, unknown>;
+      assertLegacyFlowOpen({ objective_type: objective }, "This campaign");
       const mode = String(budgetMode ?? "BUDGET_MODE_DAY");
       if (!confirm) {
         return preview("tiktok_create_campaign", { advertiser: advertiserId, name, objective, budget, budgetMode: mode, status: "DISABLE" });

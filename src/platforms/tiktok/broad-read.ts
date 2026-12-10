@@ -275,7 +275,7 @@ export function registerTikTokBroadReadTools(
 
   server.tool(
     "tiktok_get_targeting_catalog",
-    "Read TikTok targeting and planning catalogs: locations, languages, interests, behaviors, hashtags, Search Ads keyword ideas/health, devices, carriers, contextual tags, content exclusions, and time zones.",
+    "Read TikTok targeting and planning catalogs: locations, languages, interests, behaviors, hashtags, Search Ads keyword ideas/health, devices, carriers, contextual tags, content exclusions, and time zones. The locations catalog returns countries unless parameters.level_range says otherwise: level_range ALL lists every province, city and district (tens of megabytes), so find a region or city with tiktok_search_locations instead.",
     {
       catalog: targetingCatalogSchema,
       advertiserId: advertiserIdSchema.optional(),
@@ -284,13 +284,39 @@ export function registerTikTokBroadReadTools(
     },
     async ({ catalog, advertiserId, query, parameters }) => {
       try {
+        const levels = catalog === "locations" && parameters?.level_range == null ? { level_range: "TO_COUNTRY" } : {};
         const endpoint = buildTikTokReadEndpoint(TARGETING_ENDPOINTS[catalog], {
+          ...levels,
           ...(parameters ?? {}),
           ...(advertiserId ? { advertiser_id: advertiserId } : {}),
           ...(query ? { keyword: query } : {}),
         });
         const data = await client.fetchUrl(endpoint);
         return ok({ data, catalog, endpoint: TARGETING_ENDPOINTS[catalog], readOnly: true });
+      } catch (error) {
+        return formatMcpToolError(error);
+      }
+    },
+  );
+
+  // Postal codes and zip codes are not in tool/region: TikTok finds them with its targeting search, a POST read.
+  server.tool(
+    "tiktok_search_locations",
+    "Search TikTok location targeting tags by name or code, postal and zip codes included (tool/targeting/search), for location_ids and zipcode_ids. Returns TikTok's own tags with their IDs and types; nothing is built locally. Read-only.",
+    {
+      advertiserId: advertiserIdSchema,
+      keywords: z.array(z.string().trim().min(1).max(100)).min(1).max(100).describe("Names or codes to find, for example 94304 or Paris"),
+      regionCodes: z.array(z.string().regex(/^[A-Z]{2}$/)).min(1).max(20).optional().describe("ISO countries the tags are searched in"),
+      objectiveType: identifierSchema.optional().default("TRAFFIC").describe("Native objective the tags are offered for, TRAFFIC by default"),
+      placements: z.array(identifierSchema).min(1).max(5).optional().default(["PLACEMENT_TIKTOK"]).describe("Native placements the tags are offered for, PLACEMENT_TIKTOK by default"),
+      parameters: z.record(z.string(), z.unknown()).optional().describe("Additional native body fields documented for tool/targeting/search"),
+    },
+    async ({ advertiserId, keywords, regionCodes, objectiveType, placements, parameters }) => {
+      try {
+        for (const key of Object.keys(parameters ?? {})) if (!/^[A-Za-z][A-Za-z0-9_]*$/.test(key) || /token|secret|password|advertiser_id/i.test(key)) throw new Error(`Parameter ${key} is not accepted.`);
+        validateJsonValue(parameters ?? {});
+        const data = await client.searchTargeting({ ...(parameters ?? {}), advertiser_id: advertiserId, targeting_type: "GEO", objective_type: objectiveType, placements, keywords, ...(regionCodes ? { region_codes: regionCodes } : {}) });
+        return ok({ data, endpoint: "tool/targeting/search", readOnly: true });
       } catch (error) {
         return formatMcpToolError(error);
       }

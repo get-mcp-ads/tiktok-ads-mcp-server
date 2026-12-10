@@ -2,6 +2,8 @@
 import {NO_REDIRECT,refuseRedirect} from '../../core/redirects.js';
 import {parseTikTokJson} from '../../core/tiktok-json.js';
 import {REQUEST_TIMEOUT_MS,readBoundedText,tiktokApiBase} from '../../core/hosts.js';
+/** TikTok answers an upload only once it holds the file, which can take over 30 seconds for a large video by URL. */
+const UPLOAD_TIMEOUT_MS=90_000;
 /** Closed endpoint selection: a tool argument can never switch hosts or tenants. */
 export function tiktokWriteApi(config: Record<string,unknown>) {
   const environment=String(config.tiktokEnvironment||'production');
@@ -25,7 +27,7 @@ export function tiktokWriteApi(config: Record<string,unknown>) {
     let multipart:FormData|undefined;
     if(file){multipart=new FormData();for(const[k,v]of Object.entries(data))if(v!==undefined)multipart.set(k,typeof v==='object'?JSON.stringify(v):String(v));multipart.set(file.field,new Blob([file.bytes as Uint8Array<ArrayBuffer>],{type:file.mime}),file.name);}
     let response:Response;
-    try{response=await fetch(url,{method,redirect:NO_REDIRECT,headers:{'Access-Token':accessToken,...(!file?{'content-type':'application/json'}:{})},...(method==='POST'?{body:multipart??JSON.stringify(data)}:{}),signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});refuseRedirect(response,'TikTok Business API');}
+    try{response=await fetch(url,{method,redirect:NO_REDIRECT,headers:{'Access-Token':accessToken,...(!file?{'content-type':'application/json'}:{})},...(method==='POST'?{body:multipart??JSON.stringify(data)}:{}),signal:AbortSignal.timeout(/^file\/[a-z]+\/(?:ad\/)?upload\/$/.test(path)?UPLOAD_TIMEOUT_MS:REQUEST_TIMEOUT_MS)});refuseRedirect(response,'TikTok Business API');}
     catch{throw Object.assign(new Error(method==='POST'?'TikTok did not confirm the write. Reconcile the advertiser before retrying to avoid duplicates.':'TikTok could not be reached.'),{outcome:method==='POST'?'unknown':'not_applied'});}
     let result:any;try{result=parseTikTokJson(await readBoundedText(response));}catch{throw Object.assign(new Error(`TikTok HTTP ${response.status}: unreadable response.`),{outcome:method==='POST'&&response.status!==404?'unknown':'not_applied'});}
     // TikTok answers HTTP 200 even on failure: a non-zero code is an error.
@@ -48,5 +50,21 @@ export function tiktokWriteApi(config: Record<string,unknown>) {
     }
     throw new Error(`Cannot verify this ${level} in the selected advertiser. Nothing was changed.`);
   };
-  return {base,environment,scope,call,info,entity};
+  /** Every exact ID, 100 per GET (the filtering cap), with the retry delays of entity(): rows in ids order, undefined when never read. */
+  const entities=async(advertiserId:string,level:'campaign'|'adgroup'|'ad',ids:string[],smart=false,afterCreate=false)=>{
+    scope(advertiserId);
+    const field=`${smart&&level==='ad'?'smart_plus_ad':level}_id`,found=new Map<string,any>();
+    let foreign=false;
+    for(const delay of afterCreate?[0,1000,3000,6000]:[0]){
+      const missing=ids.filter(v=>!found.has(v));if(!missing.length||foreign)break;
+      if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+      for(let i=0;i<missing.length&&!foreign;i+=100){
+        const chunk=missing.slice(i,i+100);
+        const r=await call(`${smart?'smart_plus/':''}${level}/get/`,'GET',{advertiser_id:advertiserId,filtering:{[`${field}s`]:chunk,primary_status:'STATUS_ALL'},page_size:100});
+        for(const row of r.data?.list??[]){const rowId=String(row[field]);if(!chunk.includes(rowId))continue;if(row.advertiser_id!==undefined&&String(row.advertiser_id)!==advertiserId){foreign=true;break;}found.set(rowId,row);}
+      }
+    }
+    return ids.map(v=>found.get(v));
+  };
+  return {base,environment,scope,call,info,entity,entities};
 }

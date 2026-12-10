@@ -210,12 +210,12 @@ describe("advertiser allowlist on writes", () => {
     expect(JSON.parse(posts[0][1].body)).toEqual({ advertiser_id: allowed, advertiser_name: "Renamed account" });
   });
 
-  it("reports a rename TikTok refuses with HTTP 200 as not applied", async () => {
+  it("reports a rename TikTok refuses with HTTP 200 as a conclusive refusal", async () => {
     fetcher.mockImplementation(async (input: string | URL) => new URL(String(input)).pathname.endsWith("/advertiser/info/")
       ? tiktok({ list: [{ advertiser_id: allowed, name: "Old", currency: "USD" }] })
       : tiktok(null, 40001, "Only Business Center admins can update this ad account"));
     const result = await invoke("tiktok_rename_advertiser", { advertiserId: allowed, name: "Renamed account", confirm: true }, writes);
     expect(result.isError).toBe(true);
-    expect(body(result)).toMatchObject({ outcome: "not_applied", retrySafe: false, code: 40001 });
+    expect(body(result)).toMatchObject({ applied: false, outcome: "rejected", retrySafe: false, code: 40001 });
   });
 });

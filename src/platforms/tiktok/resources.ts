@@ -35,15 +35,19 @@ const TIKTOK_TOOL_MANIFEST = [
   { name: "tiktok_get_spark_organic_joins", tier: "P2", scope: "read-only", purpose: "Join Spark Ads fields with paid page/post reporting and optional organic metadata endpoints." },
   { name: "tiktok_list_ad_videos", tier: "P1", scope: "read-only", purpose: "List the advertiser's video library with metadata and short-lived preview/cover URLs." },
   { name: "tiktok_list_ad_images", tier: "P1", scope: "read-only", purpose: "List the advertiser's image library with metadata and signed image URLs." },
+  { name: "tiktok_get_ad_preview", tier: "P1", scope: "read-only", purpose: "Get a 30-day shareable TikTok feed preview link for an existing regular or Smart+ ad." },
   { name: "tiktok_get_asset_urls", tier: "P1", scope: "read-only", purpose: "Re-sign fresh public URLs for specific library videos and images at display time." },
   { name: "tiktok_get_entities_raw", tier: "broad-read", scope: "read-only", purpose: "List campaigns, ad groups, or ads with native fields and filters." },
   { name: "tiktok_get_report_raw", tier: "broad-read", scope: "read-only", purpose: "Query newly released native report dimensions and metrics before catalog updates." },
   { name: "tiktok_get_targeting_catalog", tier: "broad-read", scope: "read-only", purpose: "Read planning, targeting, device, contextual, and Search Ads dictionaries." },
+  { name: "tiktok_search_locations", tier: "broad-read", scope: "read-only", purpose: "Search location targeting tags by name or code, postal and zip codes included." },
   { name: "tiktok_get_read_endpoint", tier: "broad-read", scope: "read-only", purpose: "Call a validated documented v1.3 JSON GET endpoint while blocking OAuth, mutations, downloads, and lead-record paths." },
   {name:"tiktok_get_write_context",tier:"P1",scope:"read-only",purpose:"Inspect the selected advertiser and entity configuration before composing a write."},
 
     {"name": "tiktok_get_carousel_music", "purpose": "Get TikTok music recommendations for exactly the uploaded images in a standard, non-catalog image ad (one card) or carousel"},
-    {"name": "tiktok_get_uploaded_video", "purpose": "Read one uploaded video from this advertiser’s media library"},] as const;
+    {"name": "tiktok_get_uploaded_video", "purpose": "Read one uploaded video from this advertiser’s media library"},
+    {"name": "tiktok_get_smart_creative_materials", "purpose": "Read the Smart Creative materials of classic ad groups and the ads TikTok generated from them"},
+    {"name": "tiktok_list_identities", "purpose": "List the identities an ad of this advertiser can run under"},] as const;
 
 const TIKTOK_RECIPES = [
   {name:"configured_and_delivered_audience",goal:"Audit configured targeting separately from delivered demographics, including Smart+.",steps:["Call tiktok_get_targeting with advertiserId and smartPlus:true for upgraded Smart+; follow pagination and preserve targeting_spec.","Resolve audience references using tiktok_get_audiences and tiktok_get_audience_details; resolve geo/interest IDs using tiktok_get_targeting_catalog.","Call tiktok_get_audience_report or tiktok_get_insights with dimensions age/gender at the required campaign/adgroup level and an explicit date range.","Never turn separate age and gender reports into a cross-tab, infer missing settings, or call targeting similarity measured audience overlap."]},

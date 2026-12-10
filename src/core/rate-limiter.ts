@@ -18,19 +18,16 @@ export class RateLimiter {
     let record = this.records.get("tiktok");
     if (!record) { record = { timestamps: [] }; this.records.set("tiktok", record); }
     const now = Date.now();
-    record.timestamps = record.timestamps.filter((t) => now - t < 60_000);
-    const lastSecond = record.timestamps.filter((t) => now - t < 1000);
-    if (lastSecond.length >= this.maxPerSecond) {
-      const waitMs = 1000 - (now - lastSecond[0]!) + 50;
-      logger.debug("tiktok", `Rate limit: waiting ${waitMs}ms (per-second)`);
-      await sleep(waitMs);
+    record.timestamps = record.timestamps.filter((t) => t > now - 60_000);
+    const times = record.timestamps;
+    let at = Math.max(now, times[times.length - 1] ?? now);
+    if (times.length >= this.maxPerSecond) at = Math.max(at, times[times.length - this.maxPerSecond]! + 1050);
+    if (times.length >= this.maxPerMinute) at = Math.max(at, times[times.length - this.maxPerMinute]! + 60_100);
+    times.push(at);
+    if (at > now) {
+      logger.debug("tiktok", `Rate limit: waiting ${at - now}ms`);
+      await sleep(at - now);
     }
-    if (record.timestamps.length >= this.maxPerMinute) {
-      const waitMs = 60_000 - (now - record.timestamps[0]!) + 100;
-      logger.warn("tiktok", `Rate limit: waiting ${waitMs}ms (per-minute)`);
-      await sleep(waitMs);
-    }
-    record.timestamps.push(Date.now());
   }
 
   async execute<T>(fn: () => Promise<T>): Promise<T> {

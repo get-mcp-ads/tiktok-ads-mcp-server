@@ -14,6 +14,7 @@ import { getApiFieldsForMetrics } from "./metric-catalog.js";
 import { formatMcpToolError } from "../../core/errors.js";
 import type { TikTokConfig } from "../../config.js";
 import { registerTikTokBroadReadTools } from "./broad-read.js";
+import { registerTikTokAdPreviewTool } from "./ad-preview.js";
 
 const advertiserIdSchema = z.string().describe("TikTok advertiser ID");
 const limitSchema = z.number().int().min(1).max(1000).prefault(100);
@@ -254,6 +255,30 @@ function targetingValues(row: ApiObject, keys: string[]): string[] {
 
 function unique(values: Array<string | undefined>): string[] {
   return [...new Set(values.filter(Boolean) as string[])];
+}
+
+/**
+ * Pixels of a /pixel/list/ or /bc/pixel/get/ answer. TikTok puts them under
+ * data.pixels (Business API pixel_list response: {pixels, page_info}, TikTok's
+ * SDK yml_files/pixel_list.yml), not data.list: reading `list` alone found no
+ * pixel, so no pixel's events were ever read.
+ */
+function pixelRowsOf(value: unknown): ApiObject[] {
+  const pixels = getDataObject(value)["pixels"];
+  return Array.isArray(pixels) ? pixels.filter(isObject) : getDataList(value);
+}
+
+/**
+ * TikTok's SDK (yml_files) documents no /pixel/event/list/ read: a pixel's
+ * events come on its own /pixel/list/ row, and a pixel asked by id is read
+ * from /pixel/list/ by pixel_id (digits) or code (pixel_list.yml query).
+ */
+function pixelRowFor(rows: ApiObject[], pixelId: string): ApiObject | undefined {
+  return rows.find((row) => [row["pixel_id"], row["pixel_code"]].some((v) => v !== undefined && v !== null && String(v) === pixelId));
+}
+
+function pixelLookupParams(advertiserId: string, pixelId: string, limit: number): Record<string, unknown> {
+  return { advertiser_id: advertiserId, ...(/^\d+$/.test(pixelId) ? { pixel_id: pixelId } : { code: pixelId }), page_size: limit };
 }
 
 function pixelIdsFromRows(rows: ApiObject[]): string[] {
@@ -631,7 +656,7 @@ export function registerTikTokTools(server: McpServer, config: TikTokConfig): vo
           page_size: String(limit),
           fields: JSON.stringify(["campaign_id", "campaign_name", "campaign_type", "budget", "budget_mode", "operation_status", "secondary_status", "objective_type", "create_time", "modify_time"]),
         };
-        if (statusFilter) params.filtering = JSON.stringify({ status: statusFilter });
+        if (statusFilter) params.filtering = JSON.stringify({ secondary_status: statusFilter });
         const result = await client.fetchUrl(`/campaign/get/?${new URLSearchParams(params).toString()}`);
         return ok(result);
       } catch (e) { return formatMcpToolError(e); }
@@ -667,16 +692,17 @@ export function registerTikTokTools(server: McpServer, config: TikTokConfig): vo
     {
       advertiserId: advertiserIdSchema,
       adgroupId: z.string().optional().describe("Filter by ad group ID"),
+      adIds: z.array(z.string().regex(/^\d+$/)).min(1).max(100).optional().describe("Only these ad IDs, at most 100"),
       limit: limitSchema,
     },
-    async ({ advertiserId, adgroupId, limit = 100 }) => {
+    async ({ advertiserId, adgroupId, adIds, limit = 100 }) => {
       try {
         const params: Record<string, string> = {
           advertiser_id: advertiserId,
           page_size: String(limit),
           fields: JSON.stringify(["ad_id", "ad_name", "adgroup_id", "campaign_id", "operation_status", "creative_type", "ad_text", "image_ids", "video_id", "landing_page_url", "call_to_action"]),
         };
-        if (adgroupId) params.filtering = JSON.stringify({ adgroup_ids: [adgroupId] });
+        if (adgroupId || adIds?.length) params.filtering = JSON.stringify({ ...(adgroupId ? { adgroup_ids: [adgroupId] } : {}), ...(adIds?.length ? { ad_ids: [...new Set(adIds)] } : {}) });
         const result = await client.fetchUrl(`/ad/get/?${new URLSearchParams(params).toString()}`);
         return ok(result);
       } catch (e) { return formatMcpToolError(e); }
@@ -948,7 +974,8 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
             path: "/pixel/list/",
             params: {
               advertiser_id: advertiserId,
-              page_size: limit,
+              // TikTok refuses a larger page here (40002).
+              page_size: Math.min(limit, 20),
             },
           },
         ]);
@@ -959,7 +986,7 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
         }
 
         const pixelsAttempt = pixelInventoryAttempts.selected;
-        const pixelRows = pixelsAttempt?.ok ? getDataList(pixelsAttempt.data) : [];
+        const pixelRows = pixelsAttempt?.ok ? pixelRowsOf(pixelsAttempt.data) : [];
         const discoveredPixelIds = unique([
           ...(pixelIds ?? []),
           ...pixelIdsFromRows(pixelRows),
@@ -980,13 +1007,18 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
         const eventAttempts: EndpointAttempt[] = [];
         if (includeEvents) {
           for (const pixelId of discoveredPixelIds) {
-            const result = await fetchOptional(client, `pixel events for ${pixelId}`, "/pixel/event/list/", {
-              advertiser_id: advertiserId,
-              pixel_id: pixelId,
-              page_size: limit,
-            });
-            eventAttempts.push(result);
-            if (!result.ok && result.warning) warnings.push(result.warning);
+            // The events /pixel/list/ gives on the pixel's row; a pixel asked by id that the inventory does not list is read by id (one call).
+            let row = pixelRowFor(pixelRows, pixelId);
+            if (!row) {
+              const result = await fetchOptional(client, `pixel events for ${pixelId}`, "/pixel/list/", pixelLookupParams(advertiserId, pixelId, limit));
+              if (!result.ok) {
+                eventAttempts.push(result);
+                if (result.warning) warnings.push(result.warning);
+                continue;
+              }
+              row = pixelRowFor(pixelRowsOf(result.data), pixelId);
+            }
+            if (row && Array.isArray(row["events"])) eventAttempts.push({ label: `pixel events for ${pixelId}`, endpoint: "/pixel/list/", ok: true, data: { events: row["events"] } });
           }
 
           if (discoveredPixelIds.length === 0) {
@@ -1060,11 +1092,8 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
         const effectiveBcId = bcId ?? config.defaultBusinessCenterId;
 
         if (pixelId) {
-          attempts.push(await fetchOptional(client, "pixel event list", "/pixel/event/list/", {
-            advertiser_id: advertiserId,
-            pixel_id: pixelId,
-            page_size: limit,
-          }));
+          // The pixel's /pixel/list/ row, read by id, carries its events (TikTok's SDK documents no /pixel/event/list/).
+          attempts.push(await fetchOptional(client, "pixel event list", "/pixel/list/", pixelLookupParams(advertiserId, pixelId, limit)));
         } else {
           const pixelInventory = await fetchFirstAvailable(client, [
             ...(effectiveBcId ? [{
@@ -1085,17 +1114,8 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
               },
             },
           ]);
+          // The inventory's own answer lists each pixel with its events: no call per pixel.
           attempts.push(...pixelInventory.attempts);
-          const discoveredPixelIds = pixelInventory.selected?.ok
-            ? pixelIdsFromRows(getDataList(pixelInventory.selected.data)).slice(0, 10)
-            : [];
-          for (const discoveredPixelId of discoveredPixelIds) {
-            attempts.push(await fetchOptional(client, `pixel events for ${discoveredPixelId}`, "/pixel/event/list/", {
-              advertiser_id: advertiserId,
-              pixel_id: discoveredPixelId,
-              page_size: limit,
-            }));
-          }
         }
 
         attempts.push(await fetchOptional(client, "app list", "/app/list/", {
@@ -1216,40 +1236,40 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
         const warnings: string[] = [];
 
         const campaignFiltering = campaignId ? { campaign_ids: [campaignId] } : undefined;
-        const campaignsAttempt = await fetchOptional(client, "campaign delivery status", "/campaign/get/", {
-          advertiser_id: advertiserId,
-          page_size: limit,
-          fields: ["campaign_id", "campaign_name", "operation_status", "objective_type", "budget", "budget_mode", "create_time", "modify_time"],
-          filtering: campaignFiltering,
-        });
-        if (!campaignsAttempt.ok && campaignsAttempt.warning) warnings.push(campaignsAttempt.warning);
-        const campaigns = campaignsAttempt.ok ? getDataList(campaignsAttempt.data) : [];
-
         const adgroupFiltering = compactObject({
           campaign_ids: campaignId ? [campaignId] : undefined,
           adgroup_ids: adgroupId ? [adgroupId] : undefined,
         });
-        const adgroupsAttempt = await fetchOptional(client, "ad group delivery status", "/adgroup/get/", {
-          advertiser_id: advertiserId,
-          page_size: limit,
-          fields: ["adgroup_id", "adgroup_name", "campaign_id", "operation_status", "optimization_goal", "billing_event", "budget", "budget_mode", "schedule_start_time", "schedule_end_time"],
-          ...(Object.keys(adgroupFiltering).length > 0 && { filtering: adgroupFiltering }),
-        });
-        if (!adgroupsAttempt.ok && adgroupsAttempt.warning) warnings.push(adgroupsAttempt.warning);
-        const adgroups = adgroupsAttempt.ok ? getDataList(adgroupsAttempt.data) : [];
-
         const adsFiltering = compactObject({
           campaign_ids: campaignId ? [campaignId] : undefined,
           adgroup_ids: adgroupId ? [adgroupId] : undefined,
         });
-        const adsAttempt = includeAds
-          ? await fetchOptional(client, "ad delivery status", "/ad/get/", {
+        const [campaignsAttempt, adgroupsAttempt, adsAttempt] = await Promise.all([
+          fetchOptional(client, "campaign delivery status", "/campaign/get/", {
             advertiser_id: advertiserId,
             page_size: limit,
-            fields: ["ad_id", "ad_name", "adgroup_id", "campaign_id", "operation_status", "creative_type", "modify_time"],
-            ...(Object.keys(adsFiltering).length > 0 && { filtering: adsFiltering }),
-          })
-          : undefined;
+            fields: ["campaign_id", "campaign_name", "operation_status", "objective_type", "budget", "budget_mode", "create_time", "modify_time"],
+            filtering: campaignFiltering,
+          }),
+          fetchOptional(client, "ad group delivery status", "/adgroup/get/", {
+            advertiser_id: advertiserId,
+            page_size: limit,
+            fields: ["adgroup_id", "adgroup_name", "campaign_id", "operation_status", "optimization_goal", "billing_event", "budget", "budget_mode", "schedule_start_time", "schedule_end_time"],
+            ...(Object.keys(adgroupFiltering).length > 0 && { filtering: adgroupFiltering }),
+          }),
+          includeAds
+            ? fetchOptional(client, "ad delivery status", "/ad/get/", {
+              advertiser_id: advertiserId,
+              page_size: limit,
+              fields: ["ad_id", "ad_name", "adgroup_id", "campaign_id", "operation_status", "creative_type", "modify_time"],
+              ...(Object.keys(adsFiltering).length > 0 && { filtering: adsFiltering }),
+            })
+            : Promise.resolve(undefined),
+        ]);
+        if (!campaignsAttempt.ok && campaignsAttempt.warning) warnings.push(campaignsAttempt.warning);
+        const campaigns = campaignsAttempt.ok ? getDataList(campaignsAttempt.data) : [];
+        if (!adgroupsAttempt.ok && adgroupsAttempt.warning) warnings.push(adgroupsAttempt.warning);
+        const adgroups = adgroupsAttempt.ok ? getDataList(adgroupsAttempt.data) : [];
         if (adsAttempt && !adsAttempt.ok && adsAttempt.warning) warnings.push(adsAttempt.warning);
         const ads = adsAttempt?.ok ? getDataList(adsAttempt.data) : [];
 
@@ -2648,4 +2668,5 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
   );
 
   registerTikTokBroadReadTools(server, client, ok);
+  registerTikTokAdPreviewTool(server, client, ok);
 }
