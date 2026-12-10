@@ -191,12 +191,12 @@ export interface TikTokQueryRequest {
   page?: number;
   pageSize?: number;
   /**
-   * Le nombre maximal de lignes à rendre, toutes pages confondues.
+   * The maximum number of rows to return, across all pages.
    *
-   * Distinct de `pageSize`, et c'est le point : une petite taille de page
-   * multiplie les requêtes au lieu de les réduire, et Cloudflare coupe une
-   * invocation qui en fait trop. Le plafond arrête la pagination, il ne la
-   * rétrécit pas.
+   * Separate from `pageSize`, and that is the point: a small page size
+   * multiplies requests instead of reducing them, and Cloudflare stops an
+   * invocation that makes too many. The cap stops pagination, it does not
+   * shrink pages.
    */
   maxRows?: number;
   orderField?: string;
@@ -219,7 +219,7 @@ export interface TikTokApiRequest {
   page_size?: number;
   order_field?: string;
   order_type?: "ASC" | "DESC";
-  /** Plafond de lignes, toutes pages confondues. Voir fetchAllPages. */
+  /** Row cap across all pages. See fetchAllPages. */
   max_rows?: number;
 }
 

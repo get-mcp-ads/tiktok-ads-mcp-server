@@ -10,7 +10,7 @@ type ToolResult = { content: [{ type: "text"; text: string }]; isError?: boolean
 
 function tiktokTool(name: string) {
   const tool = collect("tiktok_ads", CONFIG).find((t) => t.name === name);
-  if (!tool) throw new Error(`tool ${name} introuvable dans le registre tiktok_ads`);
+  if (!tool) throw new Error(`tool ${name} not found in the tiktok_ads registry`);
   return tool;
 }
 
@@ -72,7 +72,7 @@ afterEach(() => {
 });
 
 describe("tiktok_list_ad_videos", () => {
-  it("liste la bibliothèque vidéo et extrait l'expiration des URLs signées", async () => {
+  it("lists the video library and extracts the expiry of signed URLs", async () => {
     const fetchMock = vi.fn(async () =>
       tiktokResponse({ list: [VIDEO_ROW], page_info: { page: 1, page_size: 20, total_number: 366, total_page: 19 } }),
     );
@@ -97,7 +97,7 @@ describe("tiktok_list_ad_videos", () => {
     expect((payload.warnings as unknown[]).length).toBe(0);
   });
 
-  it("transforme une erreur TikTok (code non nul) en warning au lieu d'échouer", async () => {
+  it("turns a TikTok error (non-zero code) into a warning instead of failing", async () => {
     const fetchMock = vi.fn(async () => tiktokResponse(null, 40105, "Access token is incorrect"));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -113,7 +113,7 @@ describe("tiktok_list_ad_videos", () => {
 });
 
 describe("tiktok_list_ad_images", () => {
-  it("liste la bibliothèque image avec l'expiration ~30 jours extraite de x-expires", async () => {
+  it("lists the image library with the ~30 day expiry read from x-expires", async () => {
     const fetchMock = vi.fn(async () =>
       tiktokResponse({ list: [IMAGE_ROW], page_info: { page: 2, page_size: 20, total_number: 99, total_page: 5 } }),
     );
@@ -137,7 +137,7 @@ describe("tiktok_list_ad_images", () => {
 });
 
 describe("tiktok_get_asset_urls", () => {
-  it("re-résout vidéos et images par IDs via les endpoints info", async () => {
+  it("re-resolves videos and images by ID through the info endpoints", async () => {
     const fetchMock = vi.fn(async (input: unknown) => {
       const url = new URL(String(input));
       if (url.pathname.endsWith("/file/video/ad/info/")) {
@@ -163,7 +163,7 @@ describe("tiktok_get_asset_urls", () => {
     expect((payload.images as Record<string, unknown>[])[0].image_url_expires_at).toBeTruthy();
   });
 
-  it("répond proprement sans IDs", async () => {
+  it("answers cleanly without IDs", async () => {
     const fetchMock = vi.fn(async () => tiktokResponse({ list: [] }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -178,8 +178,8 @@ describe("tiktok_get_asset_urls", () => {
   });
 });
 
-describe("piège des statuts /ad/get/ (STATUS_ALL systématique)", () => {
-  it("relie aussi les métriques historiques aux assets des annonces archivées", async () => {
+describe("the /ad/get/ status trap (always STATUS_ALL)", () => {
+  it("also links historical metrics to the assets of archived ads", async () => {
     const fetchMock = vi.fn(async (input: unknown) => {
       const url = new URL(String(input));
       expect(JSON.parse(url.searchParams.get("filtering") ?? "{}")).toEqual({ ad_ids: ["archived"], primary_status: "STATUS_ALL" });
@@ -190,7 +190,7 @@ describe("piège des statuts /ad/get/ (STATUS_ALL systématique)", () => {
     expect(details.get("archived")).toEqual({ name: "July video", assets: [VIDEO_ROW.video_id] });
   });
 
-  it("tiktok_get_creatives force primary_status STATUS_ALL, avec et sans adIds", async () => {
+  it("tiktok_get_creatives forces primary_status STATUS_ALL, with and without adIds", async () => {
     const fetchMock = vi.fn(async () => tiktokResponse({ list: [], page_info: { page: 1 } }));
     vi.stubGlobal("fetch", fetchMock);
 
@@ -203,7 +203,7 @@ describe("piège des statuts /ad/get/ (STATUS_ALL systématique)", () => {
     expect(filtering).toEqual({ ad_ids: ["a1"], primary_status: "STATUS_ALL" });
   });
 
-  it("tiktok_get_video_assets découvre les vidéos des ads archivées aussi", async () => {
+  it("tiktok_get_video_assets also discovers the videos of archived ads", async () => {
     const fetchMock = vi.fn(async (input: unknown) => {
       const url = new URL(String(input));
       if (url.pathname.endsWith("/ad/get/")) {

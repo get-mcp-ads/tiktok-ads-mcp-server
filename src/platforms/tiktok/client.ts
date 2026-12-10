@@ -482,18 +482,17 @@ export class TikTokClient {
    * Fetch campaigns by IDs, returns id->name map
    */
   /**
-   * Exécute des lots en parallèle, mais pas tous à la fois.
+   * Runs batches in parallel, but not all at once.
    *
-   * Ces trois méthodes enchaînaient leurs lots en série. Sur un compte de huit
-   * cents annonces cela fait neuf requêtes l'une après l'autre, et l'ensemble
-   * dépassait le délai : toute demande de métriques au niveau annonce échouait,
-   * alors que le niveau campagne, qui tient en une requête, répondait. Le
-   * symptôme ne désignait rien, puisque l'erreur venait du temps total et pas
-   * d'un appel identifiable.
+   * These three methods used to run their batches in series. On an account
+   * with eight hundred ads that means nine requests one after another, and the
+   * whole run went past the timeout: every ad-level metrics request failed,
+   * while the campaign level, which fits in one request, answered. The symptom
+   * pointed nowhere, since the error came from the total time and not from one
+   * identifiable call.
    *
-   * Quatre de front, et pas davantage : TikTok limite le débit par compte, et
-   * lancer neuf requêtes simultanées échangerait une panne de délai contre une
-   * panne de quota.
+   * Four at a time and no more: TikTok rate-limits per account, and sending
+   * nine requests at once would trade a timeout failure for a quota failure.
    */
   private async inBatches<T, R>(items: T[], size: number, run: (item: T) => Promise<R>): Promise<R[]> {
     const out: R[] = [];
@@ -572,17 +571,17 @@ export class TikTokClient {
   }
 
   /**
-   * Les annonces par identifiant : leur nom, et les assets qu'elles utilisent.
+   * Ads by ID: their name, and the assets they use.
    *
-   * Les deux ensemble, dans la même requête, parce que `/ad/get/` les rend
-   * ensemble. Joindre des métriques à des créatives demandait sinon un appel
-   * de plus par lot, sur un endpoint plafonné à cinquante annonces, ce qui ne
-   * tenait pas sur un compte qui en a près de six cents. Ici c'est gratuit :
-   * deux champs ajoutés à un appel qui a lieu de toute façon.
+   * Both together, in the same request, because `/ad/get/` returns them
+   * together. Otherwise joining metrics to creatives took one more call per
+   * batch, on an endpoint capped at fifty ads, which did not scale to an
+   * account with close to six hundred. Here it is free: two fields added to a
+   * call that happens anyway.
    *
-   * L'identifiant plutôt que le nom, aussi, parce que deux annonces d'une même
-   * créative portent des noms différents dès que le nom encode la campagne. Le
-   * nom sert à lire, l'identifiant à joindre.
+   * The ID rather than the name, too, because two ads of the same creative
+   * carry different names as soon as the name encodes the campaign. The name
+   * is for reading, the ID is for joining.
    */
   async getAdDetails(
     advertiserId: string,
@@ -616,14 +615,13 @@ export class TikTokClient {
           const video = typeof a.video_id === "string" && a.video_id ? a.video_id : null;
           if (video) assets.push(video);
 
-          // Une annonce vidéo range sa propre couverture dans `image_ids`.
+          // A video ad stores its own cover in `image_ids`.
           //
-          // Vérifié sur le compte de test : chaque annonce vidéo rend deux
-          // entrées, l'identifiant de la vidéo et le chemin de sa vignette. La
-          // compter comme un visuel distinct faisait croire à un partage
-          // d'annonce, donc à une dépense comptée plusieurs fois, sur des
-          // créatives qui ne partagent rien. Quand il y a une vidéo, les images
-          // de l'annonce sont sa couverture et non des créatives.
+          // Checked on the test account: each video ad returns two entries,
+          // the video ID and the path of its thumbnail. Counting the thumbnail
+          // as a separate visual made it look like a shared ad, so spend was
+          // counted several times, on creatives that share nothing. When there
+          // is a video, the ad's images are its cover and not creatives.
           if (!video && Array.isArray(a.image_ids)) {
             assets.push(...a.image_ids.map(String).filter(Boolean));
           }
@@ -678,9 +676,9 @@ export class TikTokClient {
       if (hasAdId && row.ad_id) {
         const ad = adNames.get(String(row.ad_id));
         enriched.ad_name = ad?.name ?? "";
-        // Les assets utilisés par cette annonce, ramenés sans requête de plus.
-        // C'est ce qui permet de joindre des métriques à des visuels : sans
-        // eux, une ligne de rapport ne sait pas à quoi elle ressemble.
+        // The assets this ad uses, fetched without an extra request.
+        // This is what lets metrics be joined to visuals: without them, a
+        // report row does not know what it looks like.
         if (ad && ad.assets.length > 0) enriched.asset_ids = ad.assets;
       }
       return enriched;

@@ -461,7 +461,7 @@ const libraryPageSchema = z.number().int().min(1).max(10_000).prefault(1)
 const libraryPageSizeSchema = z.number().int().min(1).max(100).prefault(20)
   .describe("Items per page (TikTok caps file library pages at 100)");
 
-/** ISO de l'epoch `x-expires` que TikTok signe dans ses URLs CDN. */
+/** ISO time of the `x-expires` epoch that TikTok signs into its CDN URLs. */
 function signedUrlExpiresAt(url: unknown): string | undefined {
   if (typeof url !== "string") return undefined;
   try {
@@ -578,13 +578,12 @@ export function registerTikTokTools(server: McpServer, config: TikTokConfig): vo
           warnings.push(String(advertiserInfoCheck["warning"]));
         }
 
-        // L'identifiant et le secret de l'application ne servent qu'à échanger
-        // un code d'autorisation contre un jeton, ce qui se passe ailleurs et
-        // une seule fois. Un serveur qui reçoit un jeton déjà obtenu n'en a
-        // aucun besoin, et les annoncer comme « non configurés » a envoyé un
-        // agent chercher une panne de credentials pendant que la vraie cause
-        // était ailleurs. Ils ne sont donc signalés que lorsqu'ils manquent
-        // alors qu'ils serviraient.
+        // The app ID and secret are only used to exchange an authorization
+        // code for a token, which happens elsewhere and only once. A server
+        // that receives a token already issued has no need for them, and
+        // reporting them as "not configured" sent an agent looking for a
+        // credentials failure while the real cause was elsewhere. So they are
+        // only reported as missing when they would actually be used.
         const credentials: Record<string, unknown> = {
           accessTokenConfigured: Boolean(config.accessToken),
           defaultAdvertiserIdConfigured: Boolean(config.defaultAdvertiserId),
@@ -763,14 +762,14 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
           orderField,
           orderType: orderField ? (orderType ?? "DESC") : undefined,
           filtering: adIds ? [{field_name:"ad_ids",filter_type:"IN",filter_value:JSON.stringify(adIds)}] : undefined,
-          // `limit` plafonne les lignes rendues, pas la taille d'une page.
+          // `limit` caps the rows returned, not the size of a page.
           //
-          // Il servait de `page_size`, ce qui inversait son effet : demander
-          // trois lignes découpait 588 résultats en 196 pages, le client les
-          // parcourait toutes, et le Worker mourait sur la limite de
-          // sous-requêtes de Cloudflare. Autrement dit, plus la limite était
-          // petite, plus l'appel avait de chances d'échouer. Toute demande de
-          // métriques au niveau annonce tombait là-dessus.
+          // It used to serve as `page_size`, which reversed its effect: asking
+          // for three rows split 588 results into 196 pages, the client walked
+          // through all of them, and the Worker died on the Cloudflare
+          // subrequest limit. In other words, the smaller the limit, the more
+          // likely the call was to fail. Every ad-level metrics request hit
+          // this.
           pageSize: 1000,
           maxRows: limit,
         });
@@ -797,13 +796,13 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
           data = await client.enrichWithEntityNames(data, advertiserId);
         }
 
-        // `limit` tronque enfin ce qui est rendu.
+        // `limit` finally truncates what is returned.
         //
-        // Il ne servait que de taille de page, donc un appel au niveau annonce
-        // rendait les 588 lignes du compte, soit 146 kilo-octets de JSON, quelle
-        // que soit la limite demandée. Un outil qui rend cela par défaut est
-        // hostile à tout agent : il remplit une conversation d'un coup, et le
-        // modèle n'a même pas demandé.
+        // It used to serve only as a page size, so an ad-level call returned
+        // all 588 rows of the account, 146 kilobytes of JSON, whatever limit
+        // was requested. A tool that returns that by default is hostile to any
+        // agent: it fills a conversation in one go, and the model did not even
+        // ask for it.
         const truncated = data.length > limit;
         const shown = truncated ? data.slice(0, limit) : data;
 
@@ -843,8 +842,8 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
           page_size: String(limit),
           fields: JSON.stringify(["ad_id", "ad_name", "creative_type", "ad_text", "ad_texts", "video_id", "image_ids", "landing_page_url", "landing_page_urls", "call_to_action", "display_name", "avatar_icon_web_uri"]),
         };
-        // primary_status STATUS_ALL systématique : sans lui, /ad/get/ masque les
-        // ads archivées/supprimées (mesuré en live : 572 vs 848 sur un compte).
+        // Always send primary_status STATUS_ALL: without it, /ad/get/ hides
+        // archived/deleted ads (measured live: 572 vs 848 on one account).
         params.filtering = JSON.stringify(
           adIds && adIds.length > 0 ? { ad_ids: adIds, primary_status: "STATUS_ALL" } : { primary_status: "STATUS_ALL" },
         );
@@ -1365,8 +1364,8 @@ Age/gender dimensions route automatically to AUDIENCE reports via tiktok_get_aud
         const adFiltering = compactObject({
           ad_ids: adIds,
           adgroup_ids: adgroupId ? [adgroupId] : undefined,
-          // Sans STATUS_ALL, /ad/get/ masque les ads archivées/supprimées et
-          // leurs vidéos disparaissent de la découverte (572 vs 848 en live).
+          // Without STATUS_ALL, /ad/get/ hides archived/deleted ads and their
+          // videos disappear from discovery (572 vs 848 measured live).
           primary_status: "STATUS_ALL",
         });
         const adAttempt = await fetchOptional(client, "ad creative video fields", "/ad/get/", {

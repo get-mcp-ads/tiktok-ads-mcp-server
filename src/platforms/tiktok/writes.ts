@@ -17,12 +17,12 @@ function ko(message: string) {
 }
 
 /**
- * Toute écriture est un aperçu tant que `confirm` n'est pas vrai.
+ * Every write is a preview until `confirm` is true.
  *
- * C'est un assistant qui compose ces appels : il peut se tromper de compte, de
- * campagne ou d'ordre de grandeur sur un budget. Un aperçu obligatoire rend
- * l'erreur visible avant qu'elle ne coûte de l'argent, et donne à l'humain le
- * point d'arrêt que le protocole ne garantit pas.
+ * An assistant composes these calls: it can pick the wrong account, the wrong
+ * campaign or the wrong order of magnitude for a budget. A mandatory preview
+ * makes the mistake visible before it costs money, and gives the human the
+ * stopping point that the protocol does not guarantee.
  */
 function preview(action: string, details: Record<string, unknown>) {
   return ok({
@@ -64,10 +64,10 @@ export function registerTikTokWrites(c: Collector, config: Record<string, string
   const base = api.base;
   const headers = { "Access-Token": config.accessToken, "content-type": "application/json" };
 
-  const check = (r: unknown, contexte: string) => {
+  const check = (r: unknown, context: string) => {
     const p = r as { code?: number; message?: string };
-    // TikTok répond 200 même en erreur : le code applicatif fait foi.
-    if (p.code !== undefined && p.code !== 0) throw new Error(`${contexte} : ${p.message ?? p.code}`);
+    // TikTok answers 200 even on error: the application code is what counts.
+    if (p.code !== undefined && p.code !== 0) throw new Error(`${context} : ${p.message ?? p.code}`);
     return r;
   };
 
